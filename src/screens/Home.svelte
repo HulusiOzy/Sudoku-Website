@@ -33,6 +33,10 @@
         <p>{patterns.length} patterns, from naked singles to inference chains, with boards to find them on.</p>
       </li>
       <li>
+        <h2><a href="#/tournaments">Tournaments</a></h2>
+        <p>Up to 8 people, same puzzle. Join the hourly one, or make a custom one and send the link.</p>
+      </li>
+      <li>
         <h2><a href="#/rules">How to play</a></h2>
         <p>The rules, and how the board works.</p>
       </li>

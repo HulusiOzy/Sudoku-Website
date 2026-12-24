@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:server": "cd server && go run -tags dev . -packs ../.packs -every 6m -open 2m -bots 3",
     "server": "node server/index.mjs",
     "start": "node server/index.mjs",
     "build": "vite build",

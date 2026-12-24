@@ -1,0 +1,225 @@
+package main
+
+import (
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	seats     = 8
+	countdown = 5 * time.Second  // From "start" to the board appearing
+	awayLobby = 15 * time.Second // Closed the page while waiting: the seat is freed
+	awayRace  = 60 * time.Second // Closed the page mid-race: the others don't wait for them
+	keepAfter = 15 * time.Minute // How long results stay up
+	idleLobby = 30 * time.Minute // An empty custom lobby is removed after this
+)
+
+type Player struct {
+	token  string
+	name   string
+	filled int
+	done   time.Time
+	conns  int
+	left   bool      // Pressed Leave
+	seen   time.Time // Last time a page was connected
+}
+
+func (p *Player) away(now time.Time, after time.Duration) bool {
+	return p.left || p.conns == 0 && now.Sub(p.seen) > after
+}
+
+// A Room is one tournament: a lobby, then a race, then results.
+type Room struct {
+	id, level string
+	custom    bool
+	state     string // open, racing, over
+	starts    time.Time
+	ends      time.Time
+	limit     time.Duration
+	game      Puzzle
+	players   []*Player
+	touched   time.Time
+	ip        string
+	subs      map[chan struct{}]bool
+}
+
+func (r *Room) changed() {
+	for c := range r.subs {
+		select {
+		case c <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (r *Room) find(token string) *Player {
+	for _, p := range r.players {
+		if token != "" && p.token == token {
+			return p
+		}
+	}
+	return nil
+}
+
+func (r *Room) add(now time.Time) *Player {
+	p := &Player{token: newID(24), seen: now}
+	p.name = newName(func(animal string) bool {
+		for _, o := range r.players {
+			if strings.HasSuffix(o.name, " "+animal) {
+				return true
+			}
+		}
+		return false
+	})
+	r.players = append(r.players, p)
+	r.touched = now
+	if !r.custom && len(r.players) == seats { // Full, so nobody else to wait for
+		r.startIn(now, countdown)
+	}
+	r.changed()
+	return p
+}
+
+func (r *Room) remove(p *Player) {
+	for i, o := range r.players {
+		if o == p {
+			r.players = append(r.players[:i], r.players[i+1:]...)
+			r.changed()
+			return
+		}
+	}
+}
+
+func (r *Room) startIn(now time.Time, d time.Duration) {
+	if at := now.Add(d); r.starts.IsZero() || at.Before(r.starts) {
+		r.starts = at
+	}
+}
+
+// tick moves the tournament along. It returns false once it can be forgotten.
+func (r *Room) tick(now time.Time, packs string) bool {
+	switch r.state {
+	case "open":
+		for _, p := range append([]*Player(nil), r.players...) {
+			if p.away(now, awayLobby) {
+				r.remove(p)
+			}
+		}
+		if r.starts.IsZero() {
+			return len(r.players) > 0 || now.Sub(r.touched) < idleLobby
+		}
+		if now.Before(r.starts) {
+			return true
+		}
+		if len(r.players) == 0 { // Nobody came
+			r.state, r.ends = "over", now
+			r.changed()
+			return true
+		}
+		game, err := pickPuzzle(packs, r.level)
+		if err != nil { // Try again shortly instead of losing the lobby
+			logf("%s: %v", r.id, err)
+			r.starts = now.Add(countdown)
+			r.changed()
+			return true
+		}
+		r.game, r.state = game, "racing"
+		if r.ends.IsZero() {
+			r.ends = now.Add(r.limit)
+		}
+		r.changed()
+	case "racing":
+		playing := false
+		for _, p := range r.players {
+			playing = playing || (p.done.IsZero() && !p.away(now, awayRace))
+		}
+		if !playing || now.After(r.ends) {
+			r.state, r.ends = "over", now
+			r.changed()
+		}
+	case "over":
+		return now.Sub(r.ends) < keepAfter
+	}
+	return true
+}
+
+// play takes a player's whole board. The server decides whether it's right.
+func (r *Room) play(p *Player, grid string, now time.Time) bool {
+	if r.state != "racing" || !p.done.IsZero() || len(grid) != 81 {
+		return false
+	}
+	filled := 0
+	for i := range grid {
+		c := grid[i]
+		if c != '.' && (c < '1' || c > '9') || (r.game.Puzzle[i] != '.' && c != r.game.Puzzle[i]) {
+			return false
+		}
+		if c != '.' && r.game.Puzzle[i] == '.' {
+			filled++
+		}
+	}
+	p.filled = filled
+	if grid == r.game.Solution {
+		p.done = now
+	}
+	r.changed()
+	return true
+}
+
+type PlayerView struct {
+	Name   string  `json:"name"`
+	You    bool    `json:"you,omitempty"`
+	Host   bool    `json:"host,omitempty"`
+	Filled int     `json:"filled"`
+	Secs   float64 `json:"secs,omitempty"` // Set once solved
+	Away   bool    `json:"away,omitempty"`
+}
+
+type RoomView struct {
+	ID      string       `json:"id"`
+	Level   string       `json:"level"`
+	Custom  bool         `json:"custom"`
+	State   string       `json:"state"`
+	Now     int64        `json:"now"`
+	Starts  int64        `json:"starts,omitempty"`
+	Ends    int64        `json:"ends,omitempty"`
+	Cells   int          `json:"cells,omitempty"`
+	Puzzle  string       `json:"puzzle,omitempty"`
+	Players []PlayerView `json:"players"`
+}
+
+func ms(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+func (r *Room) view(me *Player, now time.Time) RoomView {
+	v := RoomView{ID: r.id, Level: r.level, Custom: r.custom, State: r.state, Now: ms(now), Starts: ms(r.starts), Ends: ms(r.ends), Players: []PlayerView{}}
+	if r.state != "open" && r.game.Puzzle != "" {
+		v.Puzzle = r.game.Puzzle
+		v.Cells = strings.Count(r.game.Puzzle, ".")
+	}
+	for i, p := range r.players {
+		pv := PlayerView{Name: p.name, You: p == me, Host: r.custom && i == 0, Filled: p.filled, Away: p.away(now, awayLobby)}
+		if !p.done.IsZero() {
+			pv.Secs = max(0.1, p.done.Sub(r.starts).Seconds())
+		}
+		v.Players = append(v.Players, pv)
+	}
+	if r.state != "open" {
+		sort.SliceStable(v.Players, func(a, b int) bool {
+			x, y := v.Players[a], v.Players[b]
+			if (x.Secs > 0) != (y.Secs > 0) {
+				return x.Secs > 0
+			}
+			if x.Secs > 0 {
+				return x.Secs < y.Secs
+			}
+			return x.Filled > y.Filled
+		})
+	}
+	return v
+}

@@ -7,6 +7,8 @@
   import Patterns from './screens/Patterns.svelte'
   import Practise from './screens/Practise.svelte'
   import Rules from './screens/Rules.svelte'
+  import Tournament from './screens/Tournament.svelte'
+  import Tournaments from './screens/Tournaments.svelte'
 
   let hash = $state(location.hash)
   const [page, what] = $derived(hash.replace(/^#\/?/, '').split('/'))
@@ -24,6 +26,8 @@
     {:else if page === 'daily'}<Alone daily />
     {:else if page === 'patterns'}<Patterns />
     {:else if page === 'pattern' && p}<Practise pattern={p} />
+    {:else if page === 'tournaments'}<Tournaments />
+    {:else if page === 'tournament' && what}<Tournament id={what} />
     {:else}<Home />{/if}
   {/key}
 </div>

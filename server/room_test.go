@@ -1,0 +1,103 @@
+package main
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+const sol = "123456789456789123789123456214365897365897214897214365531642978642978531978531642"
+
+func setup(t *testing.T) (*Server, time.Time) {
+	dir := t.TempDir()
+	puz := "." + sol[1:40] + ".." + sol[42:]
+	one := `[{"puzzle":"` + puz + `","solution":"` + sol + `"}]`
+	os.WriteFile(dir+"/levels.json", []byte(`{"easy":`+one+`,"medium":`+one+`,"hard":`+one+`}`), 0o644)
+	return &Server{rooms: map[string]*Room{}, packs: dir, hour: time.Hour, open: 15 * time.Minute}, time.Date(2026, 12, 24, 18, 0, 0, 0, time.UTC)
+}
+
+func TestHourly(t *testing.T) {
+	s, at := setup(t)
+	s.tick(at)
+	if len(s.rooms) != 3 {
+		t.Fatal("want one per level, got", len(s.rooms))
+	}
+	r := s.rooms[s.hourlyID("medium", at)]
+	a, b := r.add(at), r.add(at)
+	a.conns, b.conns = 1, 1
+	s.tick(at.Add(14*time.Minute + 59*time.Second))
+	if r.state != "open" || r.view(a, at).Puzzle != "" {
+		t.Fatal("should still be open, with no puzzle shown")
+	}
+	s.tick(at.Add(15 * time.Minute))
+	if r.state != "racing" || len(r.view(a, at).Puzzle) != 81 {
+		t.Fatal("should have started")
+	}
+	if s.rooms[s.hourlyID("easy", at)].state != "over" {
+		t.Fatal("an empty one should not run")
+	}
+	now := at.Add(16 * time.Minute)
+	if r.play(a, strings.Repeat("1", 81), now) {
+		t.Fatal("changed the given numbers")
+	}
+	wrong := []byte(r.game.Solution)
+	i := strings.IndexByte(r.game.Puzzle, '.')
+	wrong[i] = '1' + (wrong[i]-'0')%9
+	if !r.play(a, string(wrong), now) || !a.done.IsZero() {
+		t.Fatal("a full but wrong board must not win")
+	}
+	r.play(b, r.game.Solution, now)
+	if v := r.view(a, now); v.Players[0].Name != b.name || v.Players[0].Secs != 60 {
+		t.Fatal("b should lead with 60s", v.Players)
+	}
+	s.tick(now)
+	if r.state != "racing" {
+		t.Fatal("a is still playing")
+	}
+	s.tick(at.Add(time.Hour + time.Second))
+	if r.state != "over" || s.rooms[s.hourlyID("medium", at.Add(time.Hour))] == nil {
+		t.Fatal("should be over, with the next one open")
+	}
+}
+
+func TestFullStartsEarlyAndNames(t *testing.T) {
+	s, at := setup(t)
+	s.tick(at)
+	r := s.rooms[s.hourlyID("hard", at)]
+	seen := map[string]bool{}
+	for range seats {
+		p := r.add(at)
+		p.conns = 1
+		seen[strings.Fields(p.name)[1]] = true
+	}
+	if len(seen) != seats || r.starts != at.Add(countdown) {
+		t.Fatal("want 8 different animals and an early start", len(seen), r.starts)
+	}
+}
+
+func TestCustomLobby(t *testing.T) {
+	s, at := setup(t)
+	r := &Room{id: "x", level: "easy", custom: true, state: "open", limit: time.Hour, touched: at, subs: map[chan struct{}]bool{}}
+	s.rooms["x"] = r
+	host, other := r.add(at), r.add(at)
+	other.conns = 1
+	s.tick(at.Add(10 * time.Minute))
+	if len(r.players) != 1 || !r.view(other, at).Players[0].Host || r.state != "open" {
+		t.Fatal("the host left, so the other person should host", host.name)
+	}
+	r.startIn(at.Add(11*time.Minute), countdown)
+	s.tick(at.Add(12 * time.Minute))
+	if r.state != "racing" {
+		t.Fatal("should have started")
+	}
+	other.left = true
+	s.tick(at.Add(13 * time.Minute))
+	if r.state != "over" {
+		t.Fatal("everyone left")
+	}
+	s.tick(at.Add(29 * time.Minute))
+	if s.rooms["x"] != nil {
+		t.Fatal("should be forgotten")
+	}
+}
