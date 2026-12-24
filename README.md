@@ -28,13 +28,15 @@ The finished site goes in `dist/`. `nginx.conf` is an example config for serving
 Packs are JSON files with many more puzzles, which the site loads from `/packs/`. To make them, build Sudoku-Generator in a folder next to this one, then run:
 
 ```bash
-python3 generate-packs.py                  # one quick batch
-python3 generate-packs.py --duration 3600  # keep going for an hour
+python3 generate-packs.py                   # one quick batch
+python3 generate-packs.py --hours 12        # keep going for 12 hours
 ```
 
 They're saved in `dist/packs/`, and each run adds to what's already there. `npm run build` empties `dist/`, so copy your packs somewhere safe before you rebuild.
 
 If the generator is somewhere else, set `SUDOKU_BIN` to the path of its `sudoku` binary.
+
+The daily puzzles are in `daily.json`, one for each UTC date. Once a date has a puzzle, it never changes.
 
 ## Credit
 

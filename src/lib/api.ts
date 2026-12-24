@@ -1,6 +1,6 @@
-import { today as localToday } from './daily'
+import { dateOf, dayOf, today as localToday } from './daily'
 import { puzzleFor, type Puzzle } from './puzzles'
-import { boardsFor, pick, seeded, shuffled, type Level, type Position, type Rnd } from './sudoku'
+import { boardsFor, pick, shuffled, type Level, type Position, type Rnd } from './sudoku'
 
 export interface DailyPuzzle extends Puzzle {
   day: number
@@ -20,8 +20,6 @@ interface LevelPacks {
   medium: Puzzle[]
   hard: Puzzle[]
 }
-
-const WEEK: Level[] = ['hard', 'easy', 'easy', 'medium', 'medium', 'medium', 'hard']
 
 let manifestPromise: Promise<PackManifest | null> | null = null
 let levelsPromise: Promise<LevelPacks | null> | null = null
@@ -95,21 +93,20 @@ export async function fetchPattern(ids: number[]): Promise<Position | null> {
   return pool.length ? shuffled(pick(pool)) : null
 }
 
-export async function fetchDaily(d = new Date()): Promise<DailyPuzzle> {
-  const fallback = localToday(d)
-  const packs = await loadLevels()
-  const day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate()
-  const level = WEEK[d.getDay()]
-  const date = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
-  const pool = packs?.[level]
-  if (pool?.length) {
-    const rnd = seeded(day)
-    const base = pool[day % pool.length]
-    const s = shuffled({ id: 0, puzzle: base.puzzle, solution: base.solution, position: '', before: [], after: [] }, rnd)
-    const p: Puzzle = level === 'easy' ? softenEasy({ puzzle: s.puzzle, solution: s.solution }, rnd) : { puzzle: s.puzzle, solution: s.solution }
-    return { day, level, date, ...p }
+/** Today's puzzle, going by the server's clock so a wrong one on the device doesn't matter */
+export async function fetchDaily(): Promise<DailyPuzzle> {
+  try {
+    const res = await fetch('/packs/daily.json', { cache: 'no-store' })
+    const now = new Date(res.headers.get('date') ?? Date.now())
+    if (res.ok) {
+      const days = (await res.json()) as Record<string, Puzzle & { level: Level }>
+      const day = dayOf(now), found = days[day]
+      if (found) return { day, date: dateOf(now), level: found.level, puzzle: found.puzzle, solution: found.solution }
+    }
+    return localToday(now)
+  } catch {
+    return localToday()
   }
-  return fallback
 }
 
 export async function fetchAvailableIds(): Promise<Set<number> | null> {

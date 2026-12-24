@@ -11,7 +11,7 @@
   let { level, pattern, daily = false }: { level?: Level; pattern?: Pattern; daily?: boolean } = $props()
 
   // svelte-ignore state_referenced_locally
-  const day = daily ? today() : null, had = day && load(day.day)
+  const day = daily ? today() : null, had = day && load(day.day, day.puzzle)
   const localNext = () => {
     if (day) return day
     if (level) return puzzleFor(level)
@@ -41,13 +41,13 @@
       if (daily) {
         const d = await fetchDaily()
         if (cancelled) return
-        liveDay = d.day
-        if (d.puzzle !== game.puzzle && !fill.past.length) {
+        if (d.puzzle !== game.puzzle) {
           game = d
           fill = new Fill(d.puzzle)
-          const saved = load(d.day)
-          if (saved) { fill.v = saved.v; fill.n = saved.n; secs = saved.secs; touched = true }
+          const saved = load(d.day, d.puzzle)
+          if (saved) { fill.v = saved.v; fill.n = saved.n; secs = saved.secs; touched = true } else { secs = 0; touched = false }
         }
+        liveDay = d.day
       } else if (level) {
         const nextGame = await fetchPuzzle(level)
         if (!cancelled && !fill.past.length) {

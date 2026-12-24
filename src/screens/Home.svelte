@@ -4,7 +4,7 @@
   import { patterns, wording } from '../lib/patterns'
   import { LEVELS, clock, parse } from '../lib/sudoku'
   let day = $state.raw(today())
-  const had = $derived(load(day.day)), p = patternOfTheDay()
+  const had = $derived(load(day.day, day.puzzle)), p = patternOfTheDay()
   const given = $derived(parse(day.puzzle)), now = $derived(had?.v ?? given)
   const solved = $derived(now.join('') === day.solution)
   const mine = $derived(now.filter((v, i) => v && !given[i]).length)
