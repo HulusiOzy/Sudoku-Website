@@ -31,13 +31,11 @@ export class Fill {
       this.keep(); this.n[i] ^= bit(d)
     } else if (this.v[i] !== d) { this.keep(); this.v[i] = d }
   }
-  /** Ctrl adds a small number, Shift takes a number away */
-  small(d: number, add: boolean) {
-    const i = this.sel, v = this.v[i], has = (this.n[i] & bit(d)) > 0
-    if (this.start[i] || (add ? v || has : v ? v !== d : !has)) return
-    this.keep()
-    if (v) this.v[i] = 0
-    else this.n[i] ^= bit(d)
+  /** Ctrl or Shift with a number: adds the small number, or takes it away if it's there */
+  small(d: number) {
+    const i = this.sel
+    if (this.start[i] || this.v[i]) return
+    this.keep(); this.n[i] ^= bit(d)
   }
   erase() {
     const i = this.sel
@@ -60,9 +58,9 @@ export class Fill {
     const held = e.ctrlKey || e.shiftKey, code = /^(?:Digit|Numpad)(\d)$/.exec(e.code)
     const d = held && code ? code[1] : /^\d$/.test(e.key) ? e.key : ''
     const step = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[e.key]
-    if (d && e.ctrlKey) { if (d === '0') return; this.small(+d, true) }
+    if (d === '0' && e.ctrlKey) return // Leaves the browser's zoom reset alone
+    if (d && d !== '0' && held) this.small(+d)
     else if (d === '0' || e.key === 'Backspace' || e.key === 'Delete') this.erase()
-    else if (d && e.shiftKey) this.small(+d, false)
     else if (d) this.put(+d)
     else if (step && !held) {
       const to = this.sel + step, side = Math.abs(step) === 1
