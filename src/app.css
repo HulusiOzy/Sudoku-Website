@@ -1,0 +1,48 @@
+:root {
+  --ink: #1c1c1c;
+  --soft: #5a5a5a;
+  --blue: #0a4ea3;
+  --red: #c2200a;
+  --lit: #e4edf8;      /* selected, or worth looking at */
+  --sand: #f2ecd2;     /* table heads and the main button */
+  --band: #f7f4e6;
+  --edge: #8a8570;
+  --rule: #b9b39c;
+  --hair: #dcd8c8;
+  color-scheme: light;
+  font: 14px/22px Verdana, 'DejaVu Sans', sans-serif;
+  color: var(--ink);
+  background: #fff;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p, ol { margin: 0; }
+h1 { font-size: 22px; line-height: 28px; }
+h2 { font-size: 16px; line-height: 24px; }
+ol { padding-left: 22px; }
+a { color: var(--blue); }
+a:hover { color: #a3200a; }
+button, select { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+.page { min-height: 100vh; max-width: 1336px; margin: 0 auto; padding: 20px 28px 40px; }
+.cols { display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start; }
+.board-side { flex: 1 1 520px; max-width: 640px; min-width: 0; }
+.words { flex: 1 1 320px; max-width: 460px; min-width: 0; display: flex; flex-direction: column; }
+
+.btn { display: inline-block; padding: 10px 16px; min-height: 44px; border: 1px solid var(--edge); border-radius: 2px; background: #fff; color: var(--ink); text-decoration: none; }
+.btn:hover { color: var(--ink); background: var(--band); }
+.btn.main { background: var(--sand); }
+.btn.main:hover { background: #ebe3c0; }
+.linklike { padding: 0; min-height: 44px; border: 0; background: none; color: var(--blue); text-decoration: underline; }
+.linklike:hover { color: #a3200a; }
+.quiet { border: 0; border-radius: 2px; background: none; }
+.quiet:hover { background: var(--sand); }
+
+.t { width: 100%; border-collapse: separate; border-spacing: 0; border-top: 1px solid var(--rule); }
+.t th, .t td { text-align: left; font-weight: inherit; padding: 6px 10px; border-bottom: 1px solid var(--hair); vertical-align: baseline; }
+.t thead th { background: var(--sand); font-weight: 700; }
+.t .you { background: var(--lit); font-weight: 700; }
+.t .free { color: var(--soft); }
+
+@media (max-width: 480px) { .page { padding-inline: 16px; } }

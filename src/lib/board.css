@@ -1,0 +1,16 @@
+/* Shared by the board you fill in and the one you cross out on */
+.board { container-type: inline-size; display: grid; grid-template: repeat(9, minmax(0, 1fr)) / repeat(9, minmax(0, 1fr)); width: 100%; aspect-ratio: 1; border: 2px solid #1c1c1c; }
+.board > * { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; border: 0 solid #bdbdbd; border-width: 0 1px 1px 0; border-radius: 0; background: #fff; font-size: 4.7cqi; line-height: 1; color: var(--blue); }
+.board > :nth-child(3n) { border-right: 2px solid #1c1c1c; }
+.board > :nth-child(9n) { border-right: 0; }
+.board > :nth-child(n + 19):nth-child(-n + 27), .board > :nth-child(n + 46):nth-child(-n + 54) { border-bottom: 2px solid #1c1c1c; }
+.board > :nth-child(n + 73) { border-bottom: 0; }
+.board > .given { font-weight: 700; color: var(--ink); }
+.board > .lit { background: var(--lit); }
+.board > .band { background: var(--band); }
+.small { display: grid; grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); width: 100%; height: 100%; padding: 5%; font-size: max(9px, 1.95cqi); font-weight: 400; color: var(--soft); }
+.small > * { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 0; line-height: 1; }
+.keys { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); margin-top: 10px; }
+.keys button { height: 56px; padding: 0; min-width: 0; font-size: 26px; line-height: 1; }
+.tools { display: flex; justify-content: center; gap: 12px; margin-top: 2px; }
+@media (max-width: 400px) { .tools { gap: 0; } }
