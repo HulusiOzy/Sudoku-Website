@@ -1,16 +1,15 @@
 <script lang="ts">
-  import { fetchDaily } from '../lib/api'
-  import { load, patternOfTheDay, today } from '../lib/daily'
+  import { fetchToday } from '../lib/api'
+  import { nextAt, patternOfTheDay, progress, type Today } from '../lib/daily'
+  import Mini from '../lib/Mini.svelte'
   import { patterns, wording } from '../lib/patterns'
-  import { LEVELS, clock, parse } from '../lib/sudoku'
-  let day = $state.raw(today())
-  const had = $derived(load(day.day, day.puzzle)), p = patternOfTheDay()
-  const given = $derived(parse(day.puzzle)), now = $derived(had?.v ?? given)
-  const solved = $derived(now.join('') === day.solution)
-  const mine = $derived(now.filter((v, i) => v && !given[i]).length)
+  import { LEVELS, clock } from '../lib/sudoku'
+  const p = patternOfTheDay()
+  let today = $state.raw<Today | null>(null)
+  const dailies = $derived(today ? LEVELS.map((l) => ({ ...l, puzzle: today!.puzzles[l.id].puzzle, ...progress(today!, l.id) })) : [])
   $effect(() => {
     let cancelled = false
-    fetchDaily().then((live) => { if (!cancelled) day = live })
+    fetchToday().then((t) => { if (!cancelled) today = t })
     return () => { cancelled = true }
   })
 </script>
@@ -50,19 +49,20 @@
 
   <aside>
     <section class="box">
-      <h2>Puzzle of the day</h2>
+      <h2>Daily puzzles</h2>
       <div class="in">
-        <p class="date">{day.date}, {day.level}</p>
-        <a class="mini" href="#/daily" aria-label="Open the puzzle of the day" tabindex="-1">
-          <span class="board">{#each now as v, i}<span class={{ given: given[i] }}>{v || ''}</span>{/each}</span>
-        </a>
-        <div class="foot">
-          {#if solved}<p>You solved it in {clock(had!.secs)}. There’s a new one tomorrow.</p>
-          {:else}
-            <a class="btn main" href="#/daily">{mine ? 'Carry on' : 'Play'}</a>
-            {#if mine}<p>{mine} filled in, {now.filter((v) => !v).length} to go.</p>{/if}
-          {/if}
-        </div>
+        <p class="date">{today?.date ?? 'Loading…'}</p>
+        <ul>
+          {#each dailies as d}
+            <li>
+              <a href="#/daily/{d.id}">
+                <Mini puzzle={d.puzzle} cells={d.cells} />
+                <span><strong>{d.name}</strong><small>{d.solved ? `Solved in ${clock(d.secs)}` : d.mine ? `${d.left} to go` : 'Not started'}</small></span>
+              </a>
+            </li>
+          {/each}
+        </ul>
+        {#if today}<p class="foot">{dailies.every((d) => d.solved) ? 'That’s all three. ' : ''}New ones at {nextAt()}.</p>{/if}
       </div>
     </section>
   </aside>
@@ -82,9 +82,11 @@
   .box { border: 1px solid var(--rule); }
   .box h2 { padding: 6px 14px; background: var(--sand); border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 22px; }
   .in { padding: 14px; }
+  aside ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+  aside li a { display: block; text-decoration: none; }
+  aside li strong { display: block; margin-top: 6px; text-decoration: underline; }
+  aside li small { display: block; font-size: 12px; line-height: 17px; color: var(--soft); font-variant-numeric: tabular-nums; }
   .date { margin-bottom: 10px; font-size: 13px; line-height: 20px; }
-  .mini { display: block; text-decoration: none; }
-  .foot { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; line-height: 20px; }
-  .btn { padding: 10px 20px; font-size: 14px; line-height: 22px; }
+  .foot { margin-top: 12px; font-size: 13px; line-height: 20px; color: var(--soft); }
   @media (max-width: 480px) { aside { flex-basis: 100%; } }
 </style>

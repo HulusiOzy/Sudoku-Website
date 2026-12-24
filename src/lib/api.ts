@@ -1,12 +1,6 @@
-import { dateOf, dayOf, today as localToday } from './daily'
+import { dateOf, dayOf, standIn, type Today } from './daily'
 import { puzzleFor, type Puzzle } from './puzzles'
 import { boardsFor, pick, shuffled, type Level, type Position, type Rnd } from './sudoku'
-
-export interface DailyPuzzle extends Puzzle {
-  day: number
-  level: Level
-  date: string
-}
 
 interface PackManifest {
   generatedAt: string
@@ -102,20 +96,16 @@ export async function fetchPattern(ids: number[]): Promise<Position | null> {
   return pool.length ? shuffled(pick(pool)) : null
 }
 
-/** Today's puzzle, going by the server's clock so a wrong one on the device doesn't matter */
-export async function fetchDaily(): Promise<DailyPuzzle> {
+/** Today's three, going by the server's clock so a wrong one on the device doesn't matter */
+export async function fetchToday(): Promise<Today> {
+  let now = new Date(), found: Partial<Record<Level, Puzzle>> = {}
   try {
-    const res = await fetch('/packs/daily.json', { cache: 'no-store' })
-    const now = new Date(res.headers.get('date') ?? Date.now())
-    if (res.ok) {
-      const days = (await res.json()) as Record<string, Puzzle & { level: Level }>
-      const day = dayOf(now), found = days[day]
-      if (found) return { day, date: dateOf(now), level: found.level, puzzle: found.puzzle, solution: found.solution }
-    }
-    return localToday(now)
-  } catch {
-    return localToday()
-  }
+    const res = await fetch('/packs/dailies.json', { cache: 'no-store' })
+    now = new Date(res.headers.get('date') ?? Date.now())
+    if (res.ok) found = ((await res.json()) as Record<string, typeof found>)[dayOf(now)] ?? {}
+  } catch { /* stand-ins below */ }
+  const day = dayOf(now), one = (l: Level) => found[l] ?? standIn(day, l)
+  return { day, date: dateOf(now), puzzles: { easy: one('easy'), medium: one('medium'), hard: one('hard') } }
 }
 
 export async function fetchAvailableIds(): Promise<Set<number> | null> {

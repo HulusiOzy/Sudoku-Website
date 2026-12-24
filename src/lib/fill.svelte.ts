@@ -9,6 +9,8 @@ export class Fill {
   n = $state<number[]>([])
   sel = $state(0)
   pencil = $state(false)
+  /** Finished, so nothing can be changed */
+  locked = false
   past = $state.raw<{ v: number[]; n: number[] }[]>([])
   /** The number just put in, so it can be checked. Undo doesn't count. */
   last = $state.raw<{ i: number; d: number } | null>(null)
@@ -27,7 +29,7 @@ export class Fill {
   private keep() { this.past = [...this.past, { v: [...this.v], n: [...this.n] }] }
   put(d: number) {
     const i = this.sel
-    if (this.start[i]) return
+    if (this.locked || this.start[i]) return
     if (this.pencil) {
       if (this.v[i]) return
       this.keep(); this.n[i] ^= bit(d)
@@ -36,16 +38,17 @@ export class Fill {
   /** Ctrl or Shift with a number: adds the small number, or takes it away if it's there */
   small(d: number) {
     const i = this.sel
-    if (this.start[i] || this.v[i]) return
+    if (this.locked || this.start[i] || this.v[i]) return
     this.keep(); this.n[i] ^= bit(d)
   }
   erase() {
     const i = this.sel
-    if (this.start[i] || !(this.v[i] || this.n[i])) return
+    if (this.locked || this.start[i] || !(this.v[i] || this.n[i])) return
     this.keep(); this.v[i] = 0; this.n[i] = 0
   }
   undo() {
     const p = this.past[this.past.length - 1]
+    if (this.locked) return true
     if (!p) return false
     this.v = p.v; this.n = p.n; this.past = this.past.slice(0, -1)
     return true

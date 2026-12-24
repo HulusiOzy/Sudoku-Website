@@ -5,16 +5,19 @@
   import { CELLS, DIGITS, bit } from './sudoku'
   import Tool from './Tool.svelte'
   /** `onempty` runs when Undo has nothing left to take back on this board.
-      With a `solution`, each number is checked as it goes in. Tournaments don't have one. */
-  let { fill, solution, onempty }: { fill: Fill; solution?: string; onempty?: () => void } = $props()
-  const wrong = (i: number) => !!solution && !!fill.v[i] && !fill.start[i] && fill.v[i] !== Number(solution[i])
+      With a `solution`, each number is checked as it goes in. Tournaments don't have one.
+      `quiet` keeps that to itself until the whole board is right, for the daily puzzles. */
+  let { fill, solution, quiet = false, onempty }: { fill: Fill; solution?: string; quiet?: boolean; onempty?: () => void } = $props()
+  const wrong = (i: number) => !quiet && !!solution && !!fill.v[i] && !fill.start[i] && fill.v[i] !== Number(solution[i])
   let board: HTMLElement
   let seen = untrack(() => fill.last)
   $effect(() => {
     const last = fill.last
     if (last === seen) return
     seen = last
-    if (last && solution && Number(solution[last.i]) === last.d) burst(board, untrack(() => fill.text) === solution)
+    if (!last || !solution || Number(solution[last.i]) !== last.d) return
+    const solved = untrack(() => fill.text) === solution
+    if (solved || !quiet) burst(board, solved)
   })
   const left = $derived(DIGITS.map((d) => 9 - fill.v.filter((v) => v === d).length))
 </script>

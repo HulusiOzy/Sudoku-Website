@@ -27,7 +27,6 @@ DIST_PACKS = ROOT / "dist" / "packs"
 LOCK_FILE = ROOT / ".packs.lock"
 
 STOP_REQUESTED = False
-DAILY_WEEK = ["easy", "easy", "medium", "medium", "medium", "hard", "hard"]  # Monday first
 DAILY_AHEAD = 30
 REFRESH = 20  # New puzzles a full bin takes per batch. The rest are skipped unread to save CPU
 
@@ -65,30 +64,38 @@ def load_existing(out_dir: Path) -> tuple[dict[str, list[dict]], dict[int, list[
     return levels, tech
 
 
+def daily_puzzle(key: str, level: str) -> dict:
+    out = subprocess.run([str(SUDOKU_BIN), "--daily", key, level], capture_output=True, text=True, check=True)
+    rec = json.loads(out.stdout)
+    if not rec.get("puzzle"):
+        raise SystemExit(f"No {level} daily puzzle for {key}")
+    cells = list(rec["puzzle"])
+    if level == "easy":  # A few extra givens, as for the other easy puzzles
+        empty = [i for i, c in enumerate(cells) if c == "."]
+        for i in random.Random(int(key)).sample(empty, min(12, len(empty))):
+            cells[i] = rec["solution"][i]
+    return {"puzzle": "".join(cells), "solution": rec["solution"]}
+
+
 def load_daily(out_dir: Path) -> dict[str, dict]:
-    """Daily puzzles by UTC date. A date that already has one is never changed."""
-    path = out_dir / "daily.json"
+    """Three puzzles for each UTC date. One that's already there is never changed."""
+    path, old = out_dir / "dailies.json", out_dir / "daily.json"
     # A damaged file should stop the run, not quietly replace puzzles people are playing
-    daily = json.loads(path.read_text()) if path.exists() else {}
+    if path.exists():
+        daily = json.loads(path.read_text())
+    elif old.exists():  # From when there was one a day: keep each under its own level
+        daily = {k: {v["level"]: {"puzzle": v["puzzle"], "solution": v["solution"]}} for k, v in json.loads(old.read_text()).items()}
+    else:
+        daily = {}
     today = datetime.now(timezone.utc).date()
     oldest = (today - timedelta(days=7)).strftime("%Y%m%d")
     daily = {k: v for k, v in daily.items() if k >= oldest}
     for ahead in range(DAILY_AHEAD + 1):
-        date = today + timedelta(days=ahead)
-        key = date.strftime("%Y%m%d")
-        if key in daily:
-            continue
-        level = DAILY_WEEK[date.weekday()]
-        out = subprocess.run([str(SUDOKU_BIN), "--daily", key, level], capture_output=True, text=True, check=True)
-        rec = json.loads(out.stdout)
-        if not rec.get("puzzle"):
-            raise SystemExit(f"No daily puzzle for {key}")
-        cells = list(rec["puzzle"])
-        if level == "easy":  # A few extra givens, as for the other easy puzzles
-            empty = [i for i, c in enumerate(cells) if c == "."]
-            for i in random.Random(int(key)).sample(empty, min(12, len(empty))):
-                cells[i] = rec["solution"][i]
-        daily[key] = {"level": level, "puzzle": "".join(cells), "solution": rec["solution"]}
+        key = (today + timedelta(days=ahead)).strftime("%Y%m%d")
+        day = daily.setdefault(key, {})
+        for level in ("easy", "medium", "hard"):
+            if level not in day:
+                day[level] = daily_puzzle(key, level)
     return daily
 
 
@@ -105,7 +112,7 @@ def flush_atomic(
         shutil.rmtree(tmp_dir)
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
-    (tmp_dir / "daily.json").write_text(json.dumps(daily, separators=(",", ":")))
+    (tmp_dir / "dailies.json").write_text(json.dumps(daily, separators=(",", ":")))
     (tmp_dir / "levels.json").write_text(json.dumps(levels, separators=(",", ":")))
     for tid, items in sorted(tech.items()):
         (tmp_dir / f"tech-{tid}.json").write_text(json.dumps(items, separators=(",", ":")))
@@ -278,7 +285,7 @@ def main() -> None:
         args.out.mkdir(parents=True, exist_ok=True)
         tmp = args.out / ".daily.tmp"
         tmp.write_text(json.dumps(daily, separators=(",", ":")))
-        tmp.replace(args.out / "daily.json")
+        tmp.replace(args.out / "dailies.json")
         print(f"Daily puzzles ready up to {max(daily)}")
         return
     # Trim if caps were lowered

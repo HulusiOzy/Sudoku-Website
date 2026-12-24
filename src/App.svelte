@@ -2,6 +2,7 @@
   import { pattern } from './lib/patterns'
   import { LEVELS, type Level } from './lib/sudoku'
   import Alone from './screens/Alone.svelte'
+  import Daily from './screens/Daily.svelte'
   import Home from './screens/Home.svelte'
   import New from './screens/New.svelte'
   import Patterns from './screens/Patterns.svelte'
@@ -23,7 +24,7 @@
     {#if page === 'rules'}<Rules />
     {:else if page === 'play' && (level || p)}<Alone {level} pattern={p} />
     {:else if page === 'play'}<New />
-    {:else if page === 'daily'}<Alone daily />
+    {:else if page === 'daily'}<Daily level={level ?? 'easy'} />
     {:else if page === 'patterns'}<Patterns />
     {:else if page === 'pattern' && p}<Practise pattern={p} />
     {:else if page === 'tournaments'}<Tournaments />

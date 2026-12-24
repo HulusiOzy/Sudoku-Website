@@ -36,7 +36,7 @@ They're saved in `dist/packs/`, and each run adds to what's already there. `npm 
 
 If the generator is somewhere else, set `SUDOKU_BIN` to the path of its `sudoku` binary.
 
-The daily puzzles are in `daily.json`, one for each UTC date. Once a date has a puzzle, it never changes.
+The daily puzzles are in `dailies.json`: an easy, a medium and a hard one for each UTC date. Once they're set, they never change.
 
 ## Credit
 
