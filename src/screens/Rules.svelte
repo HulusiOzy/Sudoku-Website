@@ -22,8 +22,6 @@
     </table>
     <h2>Practising a pattern</h2>
     <p>Pick a pattern from <a href="#/patterns">the list</a>. You get a board where it’s there to be found, and you cross out the small numbers it rules out. You can also play the same puzzle from the start and meet the pattern on the way. New puzzle gives you another board with the same pattern.</p>
-    <h2>Racing</h2>
-    <p>Up to 8 people get the same puzzle. A race starts when 8 are in, or when its 5 minutes run out. The first correct grid wins. You don’t need an account.</p>
   </main>
   <aside>
     <div class="board" role="img" aria-label="A part-filled board with a complete row and a complete box shaded">

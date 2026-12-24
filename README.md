@@ -1,47 +1,47 @@
-# Svelte + TS + Vite
+# Powerdoku
 
-This template should help get you started developing with Svelte and TypeScript in Vite.
+The website behind [powerdoku.com](https://powerdoku.com): play a sudoku, do the puzzle of the day, or practise one solving pattern at a time. There's nothing to sign up for.
 
-## Recommended IDE Setup
+It's a static site written in Svelte and TypeScript. The puzzles come from [Sudoku-Generator](https://github.com/HulusiOzy/Sudoku-Generator).
 
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
+## Run it
 
-## Need an official Svelte framework?
+You need Node 22.12 or newer.
 
-Check out [SvelteKit](https://github.com/sveltejs/kit#readme), which is also powered by Vite. Deploy anywhere with its serverless-first approach and adapt to various platforms, with out of the box support for TypeScript, SCSS, and Less, and easily-added support for mdsvex, GraphQL, PostCSS, Tailwind CSS, and more.
-
-## Technical considerations
-
-**Why use this over SvelteKit?**
-
-- It brings its own routing solution which might not be preferable for some users.
-- It is first and foremost a framework that just happens to use Vite under the hood, not a Vite app.
-
-This template contains as little as possible to get started with Vite + TypeScript + Svelte, while taking into account the developer experience with regards to HMR and intellisense. It demonstrates capabilities on par with the other `create-vite` templates and is a good starting point for beginners dipping their toes into a Vite + Svelte project.
-
-Should you later need the extended capabilities and extensibility provided by SvelteKit, the template has been structured similarly to SvelteKit so that it is easy to migrate.
-
-**Why `global.d.ts` instead of `compilerOptions.types` inside `jsconfig.json` or `tsconfig.json`?**
-
-Setting `compilerOptions.types` shuts out all other types not explicitly listed in the configuration. Using triple-slash references keeps the default TypeScript setting of accepting type information from the entire workspace, while also adding `svelte` and `vite/client` type information.
-
-**Why include `.vscode/extensions.json`?**
-
-Other templates indirectly recommend extensions via the README, but this file allows VS Code to prompt the user to install the recommended extension upon opening the project.
-
-**Why enable `allowJs` in the TS template?**
-
-While `allowJs: false` would indeed prevent the use of `.js` files in the project, it does not prevent the use of JavaScript syntax in `.svelte` files. In addition, it would force `checkJs: false`, bringing the worst of both worlds: not being able to guarantee the entire codebase is TypeScript, and also having worse typechecking for the existing JavaScript. In addition, there are valid use cases in which a mixed codebase may be relevant.
-
-**Why is HMR not preserving my local component state?**
-
-HMR state preservation comes with a number of gotchas! It has been disabled by default in both `svelte-hmr` and `@sveltejs/vite-plugin-svelte` due to its often surprising behavior. You can read the details [here](https://github.com/rixo/svelte-hmr#svelte-hmr).
-
-If you have state that's important to retain within a component, consider creating an external store which would not be replaced by HMR.
-
-```ts
-// store.ts
-// An extremely simple external store
-import { writable } from 'svelte/store'
-export default writable(0)
+```bash
+npm install
+npm run dev
 ```
+
+This uses the small set of boards built into the site, so you don't need the generator to try it.
+
+## Build it
+
+```bash
+npm run build
+```
+
+The finished site goes in `dist/`. `nginx.conf` is an example config for serving it.
+
+## Make puzzle packs
+
+Packs are JSON files with many more puzzles, which the site loads from `/packs/`. To make them, build Sudoku-Generator in a folder next to this one, then run:
+
+```bash
+python3 generate-packs.py                  # one quick batch
+python3 generate-packs.py --duration 3600  # keep going for an hour
+```
+
+They're saved in `dist/packs/`, and each run adds to what's already there. `npm run build` empties `dist/`, so copy your packs somewhere safe before you rebuild.
+
+If the generator is somewhere else, set `SUDOKU_BIN` to the path of its `sudoku` binary.
+
+## Credit
+
+The solving strategies come from [Sudoku Wiki](https://www.sudokuwiki.org/).
+
+## License
+
+Copyright (C) 2026 Hulusi Erin Ozyahyalar
+
+Licensed under the GNU Affero General Public License, version 3. See [LICENSE](LICENSE).
