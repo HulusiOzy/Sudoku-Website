@@ -16,13 +16,14 @@ const (
 )
 
 type Player struct {
-	token  string
-	name   string
-	filled int
-	done   time.Time
-	conns  int
-	left   bool      // Pressed Leave
-	seen   time.Time // Last time a page was connected
+	token   string
+	name    string
+	filled  int
+	correct int
+	done    time.Time
+	conns   int
+	left    bool      // Pressed Leave
+	seen    time.Time // Last time a page was connected
 }
 
 func (p *Player) away(now time.Time, after time.Duration) bool {
@@ -146,10 +147,10 @@ func (r *Room) tick(now time.Time, packs string) bool {
 
 // play takes a player's whole board. The server decides whether it's right.
 func (r *Room) play(p *Player, grid string, now time.Time) bool {
-	if r.state != "racing" || !p.done.IsZero() || len(grid) != 81 {
+	if r.state != "racing" || p.left || !p.done.IsZero() || now.After(r.ends) || len(grid) != 81 {
 		return false
 	}
-	filled := 0
+	filled, correct := 0, 0
 	for i := range grid {
 		c := grid[i]
 		if c != '.' && (c < '1' || c > '9') || (r.game.Puzzle[i] != '.' && c != r.game.Puzzle[i]) {
@@ -157,9 +158,13 @@ func (r *Room) play(p *Player, grid string, now time.Time) bool {
 		}
 		if c != '.' && r.game.Puzzle[i] == '.' {
 			filled++
+			if c == r.game.Solution[i] {
+				correct++
+			}
 		}
 	}
 	p.filled = filled
+	p.correct = correct
 	if grid == r.game.Solution {
 		p.done = now
 	}
@@ -202,24 +207,41 @@ func (r *Room) view(me *Player, now time.Time) RoomView {
 		v.Puzzle = r.game.Puzzle
 		v.Cells = strings.Count(r.game.Puzzle, ".")
 	}
+	type ranked struct {
+		pv      PlayerView
+		correct int
+	}
+	list := make([]ranked, 0, len(r.players))
 	for i, p := range r.players {
-		pv := PlayerView{Name: p.name, You: p == me, Host: r.custom && i == 0, Filled: p.filled, Away: p.away(now, awayLobby)}
+		away := p.left
+		if r.state == "open" {
+			away = p.away(now, awayLobby)
+		} else if r.state == "racing" {
+			away = p.away(now, awayRace)
+		}
+		pv := PlayerView{Name: p.name, You: p == me, Host: r.custom && i == 0, Filled: p.filled, Away: away}
 		if !p.done.IsZero() {
 			pv.Secs = max(0.1, p.done.Sub(r.starts).Seconds())
 		}
-		v.Players = append(v.Players, pv)
+		list = append(list, ranked{pv, p.correct})
 	}
 	if r.state != "open" {
-		sort.SliceStable(v.Players, func(a, b int) bool {
-			x, y := v.Players[a], v.Players[b]
-			if (x.Secs > 0) != (y.Secs > 0) {
-				return x.Secs > 0
+		sort.SliceStable(list, func(a, b int) bool {
+			x, y := list[a], list[b]
+			if (x.pv.Secs > 0) != (y.pv.Secs > 0) {
+				return x.pv.Secs > 0
 			}
-			if x.Secs > 0 {
-				return x.Secs < y.Secs
+			if x.pv.Secs > 0 {
+				return x.pv.Secs < y.pv.Secs
 			}
-			return x.Filled > y.Filled
+			if r.state == "over" && x.correct != y.correct {
+				return x.correct > y.correct
+			}
+			return x.pv.Filled > y.pv.Filled
 		})
+	}
+	for _, it := range list {
+		v.Players = append(v.Players, it.pv)
 	}
 	return v
 }

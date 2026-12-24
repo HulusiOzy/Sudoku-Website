@@ -41,6 +41,7 @@ function loadManifest(): Promise<PackManifest | null> {
     manifestPromise = fetch('/packs/manifest.json', { cache: 'no-cache' })
       .then((r) => (r.ok ? (r.json() as Promise<PackManifest>) : null))
       .catch(() => null)
+      .then((res) => { if (!res) manifestPromise = null; return res })
   }
   return manifestPromise
 }
@@ -50,18 +51,18 @@ function loadLevels(): Promise<LevelPacks | null> {
     levelsPromise = fetch('/packs/levels.json', { cache: 'no-cache' })
       .then((r) => (r.ok ? (r.json() as Promise<LevelPacks>) : null))
       .catch(() => null)
+      .then((res) => { if (!res) levelsPromise = null; return res })
   }
   return levelsPromise
 }
 
 function loadTech(id: number): Promise<Position[] | null> {
   if (!techPromises.has(id)) {
-    techPromises.set(
-      id,
-      fetch(`/packs/tech-${id}.json`, { cache: 'no-cache' })
-        .then((r) => (r.ok ? (r.json() as Promise<Position[]>) : null))
-        .catch(() => null),
-    )
+    const p = fetch(`/packs/tech-${id}.json`, { cache: 'no-cache' })
+      .then((r) => (r.ok ? (r.json() as Promise<Position[]>) : null))
+      .catch(() => null)
+      .then((res) => { if (!res) techPromises.delete(id); return res })
+    techPromises.set(id, p)
   }
   return techPromises.get(id)!
 }
@@ -81,9 +82,17 @@ export async function fetchPuzzle(level: Level): Promise<Puzzle> {
 export async function fetchPattern(ids: number[]): Promise<Position | null> {
   const manifest = await loadManifest()
   const available = manifest?.availableIds ? ids.filter((id) => manifest.availableIds.includes(id)) : ids
-  const candidates = available.length ? available : ids
-  const chosenId = pick(candidates)
-  if (chosenId !== undefined) {
+  const remaining = [...(available.length ? available : ids)]
+  while (remaining.length) {
+    // Weight multi-ID patterns by pack size so rare sub-variants don't repeat constantly.
+    const counts = remaining.map((id) => manifest?.techCounts?.[String(id)] ?? 1)
+    const total = counts.reduce((a, b) => a + b, 0)
+    let r = Math.random() * total, idx = 0
+    for (let i = 0; i < counts.length; i++) {
+      r -= counts[i]
+      if (r <= 0) { idx = i; break }
+    }
+    const [chosenId] = remaining.splice(idx, 1)
     const pack = await loadTech(chosenId)
     if (pack?.length) {
       return shuffled(pick(pack))

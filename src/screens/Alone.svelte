@@ -93,11 +93,11 @@
       <span aria-live="polite">
         {#if done}<strong>Solved.</strong>
           {#if daily}There’s a new one tomorrow.{:else}<button class="linklike" onclick={again}>New puzzle</button>{/if}
-        {:else if fill.full}Every cell is full, but something’s wrong.{/if}
+        {:else if fill.full}Every cell is full, but the red ones are wrong.{/if}
       </span>
       <span class="time">{clock(secs)}</span>
     </div>
-    <Grid {fill} />
+    <Grid {fill} solution={game.solution} />
   </main>
   <aside><Notes height={621} /></aside>
 </div>

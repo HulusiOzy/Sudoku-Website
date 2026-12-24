@@ -101,3 +101,42 @@ func TestCustomLobby(t *testing.T) {
 		t.Fatal("should be forgotten")
 	}
 }
+
+func TestOverPreservesScoresAndRanksCorrect(t *testing.T) {
+	s, at := setup(t)
+	s.tick(at)
+	r := s.rooms[s.hourlyID("medium", at)]
+	a, b := r.add(at), r.add(at)
+	a.conns, b.conns = 1, 1
+	s.tick(at.Add(15 * time.Minute))
+	now := at.Add(16 * time.Minute)
+
+	// a fills all 3 empty cells with wrong digits; b fills 2 empty cells correctly.
+	wrongAll := []byte(r.game.Puzzle)
+	twoRight := []byte(r.game.Puzzle)
+	doneRight := 0
+	for i := range wrongAll {
+		if wrongAll[i] == '.' {
+			wrongAll[i] = '1' + (r.game.Solution[i]-'0')%9
+			if doneRight < 2 {
+				twoRight[i] = r.game.Solution[i]
+				doneRight++
+			}
+		}
+	}
+	if !r.play(a, string(wrongAll), now) || !r.play(b, string(twoRight), now) {
+		t.Fatal("expected valid submissions")
+	}
+	// Race ends at the hour; both close tabs shortly after.
+	s.tick(at.Add(time.Hour + time.Second))
+	a.conns, b.conns = 0, 0
+	a.seen, b.seen = at.Add(time.Hour+time.Second), at.Add(time.Hour+time.Second)
+	later := at.Add(time.Hour + 5*time.Minute)
+	v := r.view(b, later)
+	if v.Players[0].Name != b.name {
+		t.Fatalf("player with 2 correct should beat player with 3 wrong, got %+v", v.Players)
+	}
+	if v.Players[0].Away || v.Players[1].Away {
+		t.Fatalf("closing tab after race ends must not mark players away: %+v", v.Players)
+	}
+}

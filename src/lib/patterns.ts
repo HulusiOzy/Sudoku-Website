@@ -107,12 +107,12 @@ export const groups: Group[] = [
   ] },
   { name: 'Hard puzzles', title: 'Patterns in hard puzzles', items: [
     {
-      slug: 'x-wing', name: 'X-Wing', cue: 'Two rows, two columns', ids: [18],
-      what: 'One number in four cells that make a rectangle. It has to go in two opposite corners, so it can’t be anywhere else in those two rows.',
+      slug: 'x-wing', name: 'X-Wing', cue: 'Two rows, two columns (or Skyscraper / Kite)', ids: [18],
+      what: 'One number locked to two places in each of two lines. In a classic X-Wing they form a rectangle; Skyscrapers and 2-String Kites link them through one shared line or box.',
       how: [
-        'Pick a number.',
-        'Find two columns where it has only two places left.',
-        'If those places are in the same two rows, cross it out of the rest of both rows.',
+        'Pick a number and find two lines where it has only two places left.',
+        'Classic X-Wing: if they line up in the same two cross-lines, cross it out of the rest of both cross-lines.',
+        'Skyscraper / 2-String Kite: if only one end shares a line or box, cross it out of any cell seeing both far ends.',
       ],
       note: 'Swap rows and columns and it works the same way.',
       see: ['swordfish', 'jellyfish'],
@@ -194,7 +194,7 @@ export const groups: Group[] = [
         'Find four rows where all its places fall in the same four columns. Two, three or four places per row is fine.',
         'Cross it out of the rest of those columns.',
       ],
-      note: 'Swap rows and columns and it works the same way.',
+      note: 'Swap rows and columns and it works the same way. Some boards use a finned Jellyfish, where one line spills into an extra box and only cells seeing the fin are ruled out.',
       see: ['x-wing', 'swordfish'],
     },
     {
@@ -326,6 +326,42 @@ export const groups: Group[] = [
       see: ['als-xz'],
     },
     {
+      slug: 'aligned-pair-exclusion', name: 'Aligned pair exclusion', cue: 'Two cells in one line, checked together', ids: [43],
+      what: 'Two cells in the same line or box whose allowed combinations all clash with nearby almost locked sets. Any number that appears in no valid pair can go.',
+      how: [
+        'Pick two empty cells that share a line or box.',
+        'Check every valid pair of numbers they could hold without clashing with nearby two- or three-number cells.',
+        'If one number never survives in a cell across any valid pair, cross it out there.',
+      ],
+    },
+    {
+      slug: 'sue-de-coq', name: 'Sue-de-Coq', cue: 'A box-line intersection split two ways', ids: [46],
+      what: 'Two or three cells where a box meets a line, split between a helper cell in the box and one in the line so every number is spoken for.',
+      how: [
+        'Find two or three cells in one box-line intersection with extra numbers.',
+        'Match those numbers against a cell in the rest of that box and a cell in the rest of that line.',
+        'Cross the box’s numbers out of the rest of the box, and the line’s numbers out of the rest of the line.',
+      ],
+    },
+    {
+      slug: 'exocet', name: 'Exocet', cue: 'Two base cells mirroring two targets', ids: [44, 45],
+      what: 'Two base cells in one box whose numbers are forced into two matching target cells across the same band or stack.',
+      how: [
+        'Find two base cells in a mini-line holding three or four numbers.',
+        'Check that the cross-lines restrict those numbers so two target cells in the other two boxes must mirror the base.',
+        'Cross any non-base numbers out of the target cells.',
+      ],
+    },
+    {
+      slug: 'bowmans-bingo', name: 'Bowman’s Bingo', cue: 'Deep single-step contradiction', ids: [48],
+      what: 'Follow one candidate through singles until the board hits a dead end. Anything that forces a contradiction can’t be right.',
+      how: [
+        'Pick a small number and suppose it’s right.',
+        'Chase every single it forces across the board.',
+        'If a cell ends up with no candidates left or two copies clash in a unit, cross out the starting number.',
+      ],
+    },
+    {
       slug: 'forcing-chains', name: 'Forcing chains', cue: 'Every choice leads to the same result', ids: [34, 35, 36, 37],
       what: 'Follow each option for a cell or number to see what it forces. If every path agrees on a placement or rules out the same number, it’s true.',
       how: [
@@ -341,9 +377,9 @@ export const pattern = (slug: string) => patterns.find((p) => p.slug === slug)
 
 /** How each name reads inside a sentence: "an X-Wing", "the naked pair", "simple colouring" */
 const singular: Record<string, string> = { 'x-cycles': 'X-Cycle', 'inference-chains': 'inference chain', 'forcing-chains': 'forcing chain' }
-const uncounted = ['box-and-line', 'simple-colouring', 'rectangle-elimination', '3d-medusa', 'als-xz', 'fireworks', 'twinned-xy-chains', 'pattern-overlay']
+const uncounted = ['box-and-line', 'simple-colouring', 'rectangle-elimination', '3d-medusa', 'als-xz', 'fireworks', 'twinned-xy-chains', 'pattern-overlay', 'aligned-pair-exclusion', 'sue-de-coq', 'bowmans-bingo']
 export function wording(p: Pattern) {
-  const noun = singular[p.slug] ?? (/^(X|Y|W|3|ALS|SK)/.test(p.name) ? p.name : p.name[0].toLowerCase() + p.name.slice(1))
-  const some = uncounted.includes(p.slug) ? noun : `${/^(X-|XY|[aeiou])/.test(noun) ? 'an' : 'a'} ${noun}`
+  const noun = singular[p.slug] ?? (/^(X|Y|W|3|ALS|SK|Franken|Sue|Bowman)/.test(p.name) ? p.name : p.name[0].toLowerCase() + p.name.slice(1))
+  const some = uncounted.includes(p.slug) ? noun : `${/^(X-|XY|SK|[aeiou])/i.test(noun) ? 'an' : 'a'} ${noun}`
   return { noun, some, is: /^(fireworks|twinned)/.test(noun) ? 'are' : 'is' }
 }

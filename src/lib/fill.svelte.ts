@@ -10,6 +10,8 @@ export class Fill {
   sel = $state(0)
   pencil = $state(false)
   past = $state.raw<{ v: number[]; n: number[] }[]>([])
+  /** The number just put in, so it can be checked. Undo doesn't count. */
+  last = $state.raw<{ i: number; d: number } | null>(null)
 
   constructor(start: string, puzzle = start) {
     this.start = parse(start)
@@ -29,7 +31,7 @@ export class Fill {
     if (this.pencil) {
       if (this.v[i]) return
       this.keep(); this.n[i] ^= bit(d)
-    } else if (this.v[i] !== d) { this.keep(); this.v[i] = d }
+    } else if (this.v[i] !== d) { this.keep(); this.v[i] = d; this.last = { i, d } }
   }
   /** Ctrl or Shift with a number: adds the small number, or takes it away if it's there */
   small(d: number) {
@@ -62,7 +64,7 @@ export class Fill {
     if (d && d !== '0' && held) this.small(+d)
     else if (d === '0' || e.key === 'Backspace' || e.key === 'Delete') this.erase()
     else if (d) this.put(+d)
-    else if (step && !held) {
+    else if (step) { // Also with Ctrl or Shift held, so you can pencil and move without letting go
       const to = this.sel + step, side = Math.abs(step) === 1
       if (to >= 0 && to < 81 && (!side || Math.floor(to / 9) === Math.floor(this.sel / 9))) {
         this.sel = to

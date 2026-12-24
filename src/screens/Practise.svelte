@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { fetchPattern } from '../lib/api'
+  import { burst } from '../lib/confetti'
   import { Cross } from '../lib/cross.svelte'
   import CrossGrid from '../lib/CrossGrid.svelte'
   import { Fill } from '../lib/fill.svelte'
@@ -37,7 +39,7 @@
       if (cancelled) return
       loading = false
       if (!live) return
-      const untouched = !game || (!game.cross.out.length && !game.fill.past.length && !(game.put && game.put.past.length))
+      const untouched = !game || (!shown && !msg && !start && !game.cross.out.length && !game.cross.past.length && !game.fill.past.length && !(game.put && game.put.past.length))
       if (untouched) {
         game = deal(live)
         shown = false
@@ -67,21 +69,31 @@
     game = past[past.length - 1]; past = past.slice(0, -1)
     say('')
   }
+  // Singles are checked as soon as a number goes in, and the message clears if it's taken out again
+  $effect(() => {
+    const put = game?.put
+    if (!put?.past.length) return
+    void put.v.join()
+    untrack(() => (put.v.some((v, i) => v && !put.start[i]) ? check() : say('')))
+  })
   function check() {
     const { board, right, cross, put } = game!
     if (put) {
       const mine = CELLS.filter((i) => put.v[i] && !put.start[i]).map((i) => mark(i, put.v[i]))
       if (!mine.length) return say('Nothing is filled in yet.')
       if (mine.some((m) => { const [i, d] = unmark(m); return Number(board.solution[i]) !== d })) return say('Not that one.')
-      // Any right number counts, however they found it
-      const [i, d] = unmark(mine[0])
+      const hit = mine.find((m) => right.some((f) => f.put === m))
+      if (!hit) return say(`That number is right, but it isn’t the ${w.noun}.`)
+      const [i, d] = unmark(hit)
       return say(mine.length === 1 ? `Solved, well done. ${cellName(i)[0].toUpperCase()}${cellName(i).slice(1)} is ${d === 8 ? 'an' : 'a'} ${d}.` : 'Solved, well done.', true)
     }
     const o = cross.out
     if (!o.length) return say('Nothing is crossed out yet.')
     if (o.some((m) => { const [i, d] = unmark(m); return Number(board.solution[i]) === d })) return say(o.length === 1 ? 'Not that one. It’s the right number for its cell.' : 'One of those is the right number for its cell.')
     const hit = right.find((f) => same(f.out, o))
-    if (hit) { const [i, d] = unmark(o[0]); return say(o.length === 1 ? `Solved, well done. The ${d} in ${cellName(i)} goes.` : `Solved, well done. ${o.length === 2 ? 'Both' : `All ${o.length}`} of them go.`, true) }
+    const covered = right.filter((f) => f.out.length && f.out.every((m) => o.includes(m)))
+    const multiHit = !hit && covered.length > 1 && o.every((m) => covered.some((f) => f.out.includes(m)))
+    if (hit || multiHit) { const [i, d] = unmark(o[0]); burst(document.querySelector('.board')!, true); return say(o.length === 1 ? `Solved, well done. The ${d} in ${cellName(i)} goes.` : `Solved, well done. ${o.length === 2 ? 'Both' : `All ${o.length}`} of them go.`, true) }
     const part = right.find((f) => o.every((m) => f.out.includes(m)))
     if (part) { const n = part.out.length - o.length; return say(`Right so far. There ${n === 1 ? 'is 1 more' : `are ${n} more`}.`) }
     if (right.some((f) => f.out.some((m) => o.includes(m)))) return say('There’s a right one in there, but so is something else.')
@@ -100,8 +112,8 @@
   <div class="cols">
     <main class="board-side">
       {#key game}
-        {#if start}<Grid fill={game.fill} onempty={back} />
-        {:else if game.put && !shown}<Grid fill={game.put} onempty={back} />
+        {#if start}<Grid fill={game.fill} solution={game.board.solution} onempty={back} />
+        {:else if game.put && !shown}<Grid fill={game.put} solution={game.board.solution} onempty={back} />
         {:else}<CrossGrid board={game.board} cross={game.cross} answer={shown ? game.right[0] : undefined} onchange={() => say('')} onempty={back} />{/if}
       {/key}
     </main>
@@ -119,18 +131,18 @@
       {:else if start}
         <p class="gap" aria-live="polite">
           {#if solved}<strong>Solved.</strong>
-          {:else if game.fill.full}Every cell is full, but something’s wrong.
+          {:else if game.fill.full}Every cell is full, but the red ones are wrong.
           {:else if toGo}Solve it as usual. In this puzzle the {w.noun} turns up after about {toGo} more {toGo === 1 ? 'number' : 'numbers'}.
           {:else}You’re far enough to find the {w.noun} now.{/if}
         </p>
         <div class="row"><button class="btn" onclick={fresh}>New puzzle</button></div>
       {:else}
         <p class="gap">
-          {#if game.put}There’s one on this board. Click its cell and put in the number, then check.
+          {#if game.put}There’s one on this board. Click its cell and put in the number.
           {:else}There’s one on this board. Click the small numbers it rules out to cross them out, then check. Click a number under the board to light it up.{/if}
         </p>
         <div class="row">
-          <button class={['btn', { main: !done }]} onclick={check}>Check my answer</button>
+          {#if !game.put}<button class={['btn', { main: !done }]} onclick={check}>Check my answer</button>{/if}
           <button class="btn" onclick={() => say(game!.right[0].hint)}>Hint</button>
           <button class="linklike" onclick={() => { shown = true; say('') }}>Show me</button>
           <button class={['btn', 'new', { main: done }]} onclick={fresh}>New puzzle</button>

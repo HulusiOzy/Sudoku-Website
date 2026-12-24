@@ -12,9 +12,9 @@ export interface Position {
 }
 export type Level = 'easy' | 'medium' | 'hard'
 export const LEVELS: { id: Level; name: string; says: string }[] = [
-  { id: 'easy', name: 'Easy', says: 'You only need singles.' },
-  { id: 'medium', name: 'Medium', says: 'You’ll need pairs and triples.' },
-  { id: 'hard', name: 'Hard', says: 'You’ll need wings and fish.' },
+  { id: 'easy', name: 'Easy', says: 'Basic patterns: singles, pairs, triples and quads.' },
+  { id: 'medium', name: 'Medium', says: 'Bent sets: wings and almost locked sets.' },
+  { id: 'hard', name: 'Hard', says: 'Fish, chains and exotic patterns.' },
 ]
 export const levelName = (id: string) => LEVELS.find((l) => l.id === id)?.name ?? ''
 

@@ -43,7 +43,7 @@ export class Notes {
   }
   caret(): Range | null {
     const sel = document.getSelection()!
-    if (!sel.rangeCount || !this.pad.contains(sel.anchorNode)) return null
+    if (!sel.rangeCount || !this.pad.contains(sel.anchorNode) || !this.pad.contains(sel.focusNode)) return null
     const r = sel.getRangeAt(0).cloneRange(), pad = this.pad
     if (r.endContainer === pad && !r.collapsed) { const l = pad.childNodes[Math.max(0, r.endOffset - 1)]; r.setEnd(l, l.childNodes.length); }
     if (r.startContainer === pad) { const same = r.collapsed; r.setStart(pad.childNodes[Math.min(r.startOffset, pad.childNodes.length - 1)], 0); if (same) r.collapse(true); }

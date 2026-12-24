@@ -41,11 +41,14 @@ const gone = (out: Mark[]) => {
   return `the other ${list(ds.map((d) => `${d}s`))} are crossed out`
 }
 
-function singles(id: number, c: number[]): Found[] {
+function singles(id: number, c: number[], naive?: number[]): Found[] {
   if (id === 0) return CELLS.filter((i) => size(c[i]) === 1).map((i) => {
     const d = digitsOf(c[i])[0]
+    const direct = !naive || naive[i] === c[i]
     return { shape: [mark(i, d)], out: [], put: mark(i, d), hint: `Look at row ${rowOf(i) + 1}.`,
-      text: [`${cap(cellName(i))} can only be ${an(d)}. Every other number is already in its row, column or box.`] }
+      text: [direct
+        ? `${cap(cellName(i))} can only be ${an(d)}. Every other number is already in its row, column or box.`
+        : `${cap(cellName(i))} can only be ${an(d)} once earlier eliminations are taken into account.`] }
   })
   return UNITS.flatMap((u, k) => DIGITS.flatMap((d) => {
     const at = u.filter((i) => c[i] & bit(d))
@@ -73,7 +76,7 @@ function subsets(n: number, hidden: boolean, c: number[]): Found[] {
   UNITS.forEach((u, k) => {
     const open = u.filter((i) => c[i])
     if (hidden) {
-      const ds = DIGITS.filter((d) => { const k2 = open.filter((i) => c[i] & bit(d)).length; return k2 > 0 && k2 <= n })
+      const ds = DIGITS.filter((d) => { const k2 = open.filter((i) => c[i] & bit(d)).length; return k2 >= 2 && k2 <= n })
       for (const set of combos(ds, n)) {
         const mask = set.reduce((m, d) => m | bit(d), 0), cells = open.filter((i) => c[i] & mask)
         if (cells.length !== n) continue
@@ -118,6 +121,115 @@ function fish(n: number, c: number[]): Found[] {
   return found
 }
 
+function xWingVariants(c: number[]): Found[] {
+  const found: Found[] = []
+  for (const d of DIGITS) {
+    // Skyscraper: two parallel conjugate pairs sharing one perpendicular line; ends eliminate common peers
+    for (const rows of [true, false]) {
+      const at = (l: number, x: number) => (rows ? l * 9 + x : x * 9 + l)
+      const pairs = DIGITS.map((_, l) => DIGITS.map((_, x) => x).filter((x) => c[at(l, x)] & bit(d)))
+        .flatMap((p, l) => (p.length === 2 ? [{ l, p }] : []))
+      const [a, b] = rows ? ['row', 'column'] : ['column', 'row']
+      for (const [u, v] of combos(pairs, 2)) {
+        const shared = u.p.filter((x) => v.p.includes(x))
+        if (shared.length !== 1) continue
+        const s = shared[0]
+        const e1 = at(u.l, u.p[0] === s ? u.p[1] : u.p[0])
+        const e2 = at(v.l, v.p[0] === s ? v.p[1] : v.p[0])
+        const b1 = at(u.l, s), b2 = at(v.l, s)
+        const out = marks(CELLS.filter((i) => sees(i, e1) && sees(i, e2)), d, c)
+        if (!out.length) continue
+        found.push({
+          shape: [b1, e1, b2, e2].map((i) => mark(i, d)), out,
+          hint: `Look for a Skyscraper of ${d}s in ${a}s ${u.l + 1} and ${v.l + 1}.`,
+          text: [`Skyscraper on ${d}s: ${a}s ${u.l + 1} and ${v.l + 1} each have only two places for ${an(d)}, sharing ${b} ${s + 1}.`,
+            `At least one of the two roof cells (${cellName(e1)} or ${cellName(e2)}) must be ${an(d)}, so ${gone(out)}.`],
+        })
+      }
+    }
+    // 2-String Kite: one row pair + one column pair meeting in the same box; far ends eliminate their crossing cell
+    const rowPairs = DIGITS.map((_, r) => DIGITS.map((_, col) => r * 9 + col).filter((i) => c[i] & bit(d))).filter((p) => p.length === 2)
+    const colPairs = DIGITS.map((_, col) => DIGITS.map((_, r) => r * 9 + col).filter((i) => c[i] & bit(d))).filter((p) => p.length === 2)
+    for (const rp of rowPairs) for (const cp of colPairs) {
+      for (let ri = 0; ri < 2; ri++) for (let ci = 0; ci < 2; ci++) {
+        const rb = rp[ri], re = rp[1 - ri], cb = cp[ci], ce = cp[1 - ci]
+        if (rb === cb || boxOf(rb) !== boxOf(cb) || re === ce) continue
+        const out = marks(CELLS.filter((i) => sees(i, re) && sees(i, ce)), d, c)
+        if (!out.length) continue
+        found.push({
+          shape: [re, rb, cb, ce].map((i) => mark(i, d)), out,
+          hint: `Look for a 2-String Kite of ${d}s linking row ${rowOf(re) + 1} and column ${colOf(ce) + 1}.`,
+          text: [`2-String Kite on ${d}s: row ${rowOf(re) + 1} and column ${colOf(ce) + 1} each have only two places for ${an(d)}, with one end of each inside ${unitName(18 + boxOf(rb))}.`,
+            `Since that box can’t hold both, either ${cellName(re)} or ${cellName(ce)} must be ${an(d)}, so ${gone(out)}.`],
+        })
+      }
+    }
+  }
+  return found
+}
+
+function finnedJellyfish(c: number[]): Found[] {
+  const found: Found[] = []
+  for (const d of DIGITS) for (const rows of [true, false]) {
+    const at = (l: number, x: number) => (rows ? l * 9 + x : x * 9 + l)
+    const places = DIGITS.map((_, l) => DIGITS.map((_, x) => x).filter((x) => c[at(l, x)] & bit(d)))
+    const clean = places.flatMap((p, l) => (p.length >= 2 && p.length <= 4 ? [l] : []))
+    const anyLine = places.flatMap((p, l) => (p.length >= 2 && p.length <= 6 ? [l] : []))
+    const [a, b] = rows ? ['row', 'column'] : ['column', 'row']
+    for (const [l1, l2, l3] of combos(clean, 3)) {
+      const u3 = [...new Set([...places[l1], ...places[l2], ...places[l3]])]
+      if (u3.length > 4) continue
+      for (const l4 of anyLine) {
+        if (l4 === l1 || l4 === l2 || l4 === l3) continue
+        const finCoords = places[l4].filter((x) => !u3.includes(x))
+        let cover: number[] = []
+        let finCells: number[] = []
+        if (u3.length === 4) {
+          if (finCoords.length === 0 || finCoords.length > 2) continue
+          cover = [...u3].sort()
+          finCells = finCoords.map((x) => at(l4, x))
+        } else if (u3.length === 3) {
+          // One extra cover line comes from l4, plus 1-2 fins in one box
+          for (const extra of finCoords) {
+            const rem = finCoords.filter((x) => x !== extra)
+            if (rem.length === 0 || rem.length > 2) continue
+            const fc = rem.map((x) => at(l4, x))
+            if (fc.some((cell) => boxOf(cell) !== boxOf(fc[0]))) continue
+            const cov = [...u3, extra].sort()
+            const base = [l1, l2, l3, l4].sort()
+            const out = cov.flatMap((x) => DIGITS.map((_, l) => l)
+              .filter((l) => !base.includes(l) && (c[at(l, x)] & bit(d)) && fc.every((f) => sees(at(l, x), f)))
+              .map((l) => mark(at(l, x), d)))
+            if (!out.length) continue
+            found.push({
+              shape: base.flatMap((l) => places[l].map((x) => mark(at(l, x), d))), out,
+              hint: `Look for a Finned Jellyfish of ${d}s.`,
+              text: [`Finned Jellyfish on ${d}s in ${a}s ${list(base.map((l) => l + 1))} and ${b}s ${list(cov.map((x) => x + 1))}, with ${fc.length === 1 ? 'a fin' : 'fins'} in ${unitName(18 + boxOf(fc[0]))}.`,
+                `Either the Jellyfish works or a fin holds the ${d}, so ${gone(out)}.`],
+            })
+          }
+          continue
+        } else {
+          continue
+        }
+        if (finCells.some((cell) => boxOf(cell) !== boxOf(finCells[0]))) continue
+        const base = [l1, l2, l3, l4].sort()
+        const out = cover.flatMap((x) => DIGITS.map((_, l) => l)
+          .filter((l) => !base.includes(l) && (c[at(l, x)] & bit(d)) && finCells.every((f) => sees(at(l, x), f)))
+          .map((l) => mark(at(l, x), d)))
+        if (!out.length) continue
+        found.push({
+          shape: base.flatMap((l) => places[l].map((x) => mark(at(l, x), d))), out,
+          hint: `Look for a Finned Jellyfish of ${d}s.`,
+          text: [`Finned Jellyfish on ${d}s in ${a}s ${list(base.map((l) => l + 1))} and ${b}s ${list(cover.map((x) => x + 1))}, with ${finCells.length === 1 ? 'a fin' : 'fins'} in ${unitName(18 + boxOf(finCells[0]))}.`,
+            `Either the Jellyfish works or a fin holds the ${d}, so ${gone(out)}.`],
+        })
+      }
+    }
+  }
+  return found
+}
+
 function wings(id: number, c: number[]): Found[] {
   const found: Found[] = [], pairs = CELLS.filter((i) => size(c[i]) === 2)
   if (id === 12) {
@@ -151,12 +263,14 @@ function wings(id: number, c: number[]): Found[] {
   return found
 }
 
-export function find(id: number, c: number[]): Found[] {
-  if (id <= 1) return singles(id, c)
+export function find(id: number, c: number[], naive?: number[]): Found[] {
+  if (id <= 1) return singles(id, c, naive)
   if (id <= 3) return locked(id, c)
   if (id <= 9) return subsets(Math.floor(id / 2), id % 2 === 1, c)
   if (id === 11 || id === 12 || id === 13) return wings(id, c)
-  if (id === 18 || id === 20 || id === 21) return fish(id === 18 ? 2 : id - 17, c)
+  if (id === 18) return [...fish(2, c), ...xWingVariants(c)]
+  if (id === 20) return fish(3, c)
+  if (id === 21) return [...fish(4, c), ...finnedJellyfish(c)]
   return []
 }
 
@@ -165,13 +279,30 @@ export const same = (a: Mark[], b: Mark[]) => a.length === b.length && a.every((
 /** Every right answer on a board, the one the generator had in mind first. */
 export function answers(p: Position): Found[] {
   const out = CELLS.flatMap((i) => digitsOf(p.before[i] & ~p.after[i]).map((d) => mark(i, d)))
-  const all = find(p.id, p.before)
-  if (p.id <= 1) return all
+  const naive = p.id <= 1 && p.position ? candidates(parse(p.position)) : undefined
+  const all = find(p.id, p.before, naive)
+  if (p.id <= 1) {
+    if (all.length) return all
+    const placed = CELLS.find((i) => p.position[i] === '.' && p.after[i] === 0)
+    if (placed !== undefined) {
+      const d = Number(p.solution[placed])
+      return [{ shape: [mark(placed, d)], out: [], put: mark(placed, d), hint: `Look at row ${rowOf(placed) + 1}.`, text: [`${cap(cellName(placed))} is ${an(d)}.`] }]
+    }
+    return []
+  }
   const near = (f: Found) => (same(f.out, out) ? 2 : f.out.every((m) => out.includes(m)) ? 1 : 0)
   all.sort((a, b) => near(b) - near(a) || b.out.length - a.out.length)
-  if (all.length) return all
   const ds = [...new Set(out.map((m) => unmark(m)[1]))].sort()
-  return [{ shape: [], out, text: [], hint: out.length === 1 ? `There’s one small number to cross out, and it’s ${an(ds[0])}.` : `There are ${out.length} small numbers to cross out${ds.length === 1 ? `, ${out.length === 2 ? 'both' : 'all'} ${ds[0]}s` : `: ${list(ds.map((d) => `${d}s`))}`}.` }]
+  const fallback: Found | null = out.length ? {
+    shape: [], out, text: [],
+    hint: out.length === 1 ? `There’s one small number to cross out, and it’s ${an(ds[0])}.` : `There are ${out.length} small numbers to cross out${ds.length === 1 ? `, ${out.length === 2 ? 'both' : 'all'} ${ds[0]}s` : `: ${list(ds.map((d) => `${d}s`))}`}.`,
+  } : null
+  if (all.length) {
+    // Keep the generator's exact elimination as an accepted answer if no finder matched it directly.
+    if (fallback && near(all[0]) < 2) all.push(fallback)
+    return all
+  }
+  return fallback ? [fallback] : []
 }
 
 /** Which patterns a puzzle needs: singles, then pairs and triples, then anything beyond. */

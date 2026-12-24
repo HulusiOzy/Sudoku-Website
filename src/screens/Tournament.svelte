@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
+  import { burst } from '../lib/confetti'
   import { Fill } from '../lib/fill.svelte'
   import Grid from '../lib/Grid.svelte'
   import Header from '../lib/Header.svelte'
@@ -36,7 +37,15 @@
     try { sessionStorage.setItem(key, JSON.stringify({ v: fill.v, n: fill.n })) } catch { /* fine without */ }
   })
   const grid = $derived(fill?.text ?? '')
-  $effect(() => { if (grid && fill!.mine) seat.board(grid) })
+  $effect(() => { if (grid && (fill!.mine || fill!.past.length)) seat.board(grid) })
+
+  /* Right or wrong is only known at the end here: the server keeps the answer to itself */
+  let finished = false
+  $effect(() => {
+    if (!me?.secs || finished) return
+    finished = true
+    if (fill?.past.length) burst(document.querySelector('.board')!, true)
+  })
 
   const link = $derived(`${location.origin}/#/tournament/${id}`)
   let copied = $state(false)

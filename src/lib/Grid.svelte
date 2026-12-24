@@ -1,17 +1,29 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import { burst } from './confetti'
   import type { Fill } from './fill.svelte'
   import { CELLS, DIGITS, bit } from './sudoku'
   import Tool from './Tool.svelte'
-  /** `onempty` runs when Undo has nothing left to take back on this board */
-  let { fill, onempty }: { fill: Fill; onempty?: () => void } = $props()
+  /** `onempty` runs when Undo has nothing left to take back on this board.
+      With a `solution`, each number is checked as it goes in. Tournaments don't have one. */
+  let { fill, solution, onempty }: { fill: Fill; solution?: string; onempty?: () => void } = $props()
+  const wrong = (i: number) => !!solution && !!fill.v[i] && !fill.start[i] && fill.v[i] !== Number(solution[i])
+  let board: HTMLElement
+  let seen = untrack(() => fill.last)
+  $effect(() => {
+    const last = fill.last
+    if (last === seen) return
+    seen = last
+    if (last && solution && Number(solution[last.i]) === last.d) burst(board, untrack(() => fill.text) === solution)
+  })
   const left = $derived(DIGITS.map((d) => 9 - fill.v.filter((v) => v === d).length))
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div onkeydown={(e) => fill.key(e)}>
-  <div class="board">
+  <div class="board" bind:this={board}>
     {#each CELLS as i}
-      <button data-i={i} class={{ given: fill.givens[i], lit: fill.sel === i }} aria-label={fill.label(i)}
+      <button data-i={i} class={{ given: fill.givens[i], lit: fill.sel === i, wrong: wrong(i) }} aria-label={fill.label(i) + (wrong(i) ? ', wrong' : '')}
         onclick={(e) => { e.currentTarget.focus(); fill.sel = i }}>
         {#if !fill.v[i] && fill.n[i]}
           <span class="small">{#each DIGITS as d}<span>{fill.n[i] & bit(d) ? d : ''}</span>{/each}</span>

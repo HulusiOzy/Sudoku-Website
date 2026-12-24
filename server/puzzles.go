@@ -32,6 +32,12 @@ func pickPuzzle(dir, level string) (Puzzle, error) {
 	if len(p.Puzzle) != 81 || len(p.Solution) != 81 {
 		return Puzzle{}, errors.New("bad puzzle in pack")
 	}
+	for i := range 81 {
+		pc, sc := p.Puzzle[i], p.Solution[i]
+		if (pc != '.' && (pc < '1' || pc > '9')) || sc < '1' || sc > '9' {
+			return Puzzle{}, errors.New("invalid digit in pack")
+		}
+	}
 	p = shuffle(p)
 	if level == "easy" { // A dozen extra numbers, like the other easy puzzles
 		cells := []byte(p.Puzzle)
