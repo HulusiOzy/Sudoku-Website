@@ -294,14 +294,14 @@ export const lessons: Record<string, Lesson> = {
     ],
   },
   'inference-chains': {
-    cells: { '11': '15', '16': '258', '66': '568', '62': '57', '12': '59', '71': '58' },
+    cells: { '11': '15', '16': '258', '66': '568', '62': '57', '22': '59', '71': '58' },
     steps: [
       { say: 'More falling dominoes, but now we can jump between numbers. Is the yellow cell 5?', yellow: ['11'] },
       { say: 'If it is, fine, stop there. If it’s not, this row has only one other spot for a 5. So it goes here.', yellow: ['11'], blue: ['16'], tint: ['r1'], put: ['16:5'] },
       { say: 'Now that cell isn’t 8. This column has only one other spot for an 8. So it goes here.', blue: ['66'], tint: ['c6'], put: ['16:5', '66:8'] },
       { say: 'Now that cell isn’t 5. This row has only one other spot for a 5. So it goes here!', green: ['62'], tint: ['r6'], put: ['16:5', '66:8', '62:5'] },
       { say: 'So either the first cell is 5, or the last one is. One of the green cells is always 5.', green: ['11', '62'] },
-      { say: 'Each blue cell shares a line or box with both. So they can’t be 5. Cross them out!', green: ['11', '62'], blue: ['12', '71'], out: ['12:5', '71:5'] },
+      { say: 'Each blue cell shares a column or box with both. So they can’t be 5. Cross them out!', green: ['11', '62'], blue: ['22', '71'], out: ['22:5', '71:5'] },
     ],
   },
   'sk-loop': {

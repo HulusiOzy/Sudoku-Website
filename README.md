@@ -32,7 +32,7 @@ python3 generate-packs.py                   # one quick batch
 python3 generate-packs.py --hours 12        # keep going for 12 hours
 ```
 
-They're saved in `dist/packs/`, and each run adds to what's already there. `npm run build` empties `dist/`, so copy your packs somewhere safe before you rebuild.
+They're saved in `dist/packs/` in files of 200 boards, and each run adds to what's already there, up to 10,000 for each level and technique. `npm run build` empties `dist/`, so copy your packs somewhere safe before you rebuild.
 
 If the generator is somewhere else, set `SUDOKU_BIN` to the path of its `sudoku` binary.
 

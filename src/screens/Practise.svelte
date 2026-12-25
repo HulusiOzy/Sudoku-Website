@@ -24,30 +24,21 @@
     put: board.id <= 1 ? new Fill(board.position, board.puzzle) : null,
   })
   const pool = $derived(boardsFor(p.ids))
-  // svelte-ignore state_referenced_locally
-  let game = $state.raw(pool.length ? deal(pool[0]) : null)
-  // svelte-ignore state_referenced_locally
-  let loading = $state(!pool.length)
+  /** Nothing until the board arrives, so a different one never shows first */
+  let game = $state.raw<ReturnType<typeof deal> | null>(null)
+  let loading = $state(true)
   let past = $state.raw<NonNullable<typeof game>[]>([])
   let start = $state(false)
   let msg = $state('')
   let done = $state(false)
   let shown = $state(false)
 
-  // Fetch a live Blood-generated board on mount (works for both standard & Exotic patterns)
   $effect(() => {
     let cancelled = false
-    const ids = p.ids
-    fetchPattern(ids).then((live) => {
+    fetchPattern(p.ids).then((live) => {
       if (cancelled) return
+      if (live) game = deal(live)
       loading = false
-      if (!live) return
-      const untouched = !game || (!shown && !msg && !start && !game.cross.out.length && !game.cross.past.length && !game.fill.past.length && !(game.put && game.put.past.length))
-      if (untouched) {
-        game = deal(live)
-        shown = false
-        say('')
-      }
     })
     return () => { cancelled = true }
   })
@@ -95,10 +86,10 @@
     game = past[past.length - 1]; past = past.slice(0, -1)
     say('')
   }
-  // Singles are checked as soon as a number goes in, and the message clears if it's taken out again
+  // Singles are checked as soon as a number goes in, and the message clears if it's taken out again, by Undo too
   $effect(() => {
     const put = game?.put
-    if (!put?.past.length) return
+    if (!put) return
     void put.v.join()
     untrack(() => (put.v.some((v, i) => v && !put.start[i]) ? check() : say('')))
   })
@@ -129,10 +120,15 @@
 </script>
 
 <Header title={p.name} up={{ title: 'Patterns', href: '#/patterns' }} />
-{#if !game}
+{#if !game && loading}
+  <div class="cols" aria-busy="true">
+    <main class="board-side"><div class="board">{#each CELLS as i (i)}<div></div>{/each}</div></main>
+    <aside class="words"><div class="head"><h1>Find the {w.noun}</h1></div></aside>
+  </div>
+{:else if !game}
   <main class="none">
     <h1>{p.name}</h1>
-    <p>{loading ? 'Finding a board…' : 'There are no boards for this one yet.'}</p>
+    <p>There are no boards for this one yet.</p>
     {@render about()}
   </main>
 {:else}

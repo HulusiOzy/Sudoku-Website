@@ -17,55 +17,31 @@
     const pool = boardsFor(pattern!.ids)
     return pool.length ? shuffled(pick(pool)) : puzzleFor('hard')
   }
-  const first = localNext()
-  let game = $state.raw(first)
-  let fill = $state.raw(new Fill(first.puzzle))
+  /** An empty board until the puzzle arrives, so a different one never shows first */
+  const blank = '.'.repeat(81)
+  let loading = $state(true)
+  let game = $state.raw({ puzzle: blank, solution: '' })
+  let fill = $state.raw(new Fill(blank))
   let secs = $state(0)
   const done = $derived(fill.text === game.solution)
   const hint = $derived(new Hint(fill, game.solution))
   // Filling something in puts the hint away
   $effect(() => { void fill.text; untrack(() => hint).close() })
   $effect(() => {
-    if (done) return
+    if (done || loading) return
     const h = setInterval(() => secs++, 1000)
     return () => clearInterval(h)
   })
 
-  // Upgrade initial board from the live Blood backend if the player hasn't moved yet
+  // Falls back to the puzzles built into the site if the server can't be reached
+  const next = async () => (level ? await fetchPuzzle(level) : await fetchPattern(pattern!.ids)) ?? localNext()
+  function start(g: { puzzle: string; solution: string }) { game = g; fill = new Fill(g.puzzle); secs = 0; loading = false }
+  const again = async () => start(await next())
   $effect(() => {
     let cancelled = false
-    async function loadLive() {
-      if (level) {
-        const nextGame = await fetchPuzzle(level)
-        if (!cancelled && !fill.past.length) {
-          game = nextGame
-          fill = new Fill(nextGame.puzzle)
-          secs = 0
-        }
-      } else if (pattern) {
-        const nextGame = await fetchPattern(pattern.ids)
-        if (!cancelled && nextGame && !fill.past.length) {
-          game = nextGame
-          fill = new Fill(nextGame.puzzle)
-          secs = 0
-        }
-      }
-    }
-    loadLive()
+    next().then((g) => { if (!cancelled) start(g) })
     return () => { cancelled = true }
   })
-
-  async function again() {
-    if (level) {
-      game = await fetchPuzzle(level)
-    } else if (pattern) {
-      game = (await fetchPattern(pattern.ids)) ?? localNext()
-    } else {
-      game = localNext()
-    }
-    fill = new Fill(game.puzzle)
-    secs = 0
-  }
 </script>
 
 <Header title="{level ? levelName(level) : pattern!.name} puzzle" h1 />
@@ -84,7 +60,7 @@
       </span>
       <span class="time">{clock(secs)}</span>
     </div>
-    <Grid {fill} solution={game.solution} hint={done ? undefined : hint} />
+    <Grid {fill} solution={game.solution} hint={done || loading ? undefined : hint} />
   </main>
   <aside><HintPanel {hint} /><Notes height={621} /></aside>
 </div>

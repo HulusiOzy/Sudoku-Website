@@ -82,8 +82,8 @@ export function nextMove(solve: Solver, v: number[], solution: string, notes: nu
       out.forEach((m) => known.add(m))
       continue
     }
-    const small = Object.fromEntries([...shape, ...cells].map((i) => [i, before[i]]))
     const pic = picture(step.id, found, before)
+    const small = Object.fromEntries([...shape, ...cells, ...(pic ? [...pic.yellow, ...pic.green, ...(pic.pink ?? []), ...(pic.red ?? [])] : [])].filter((i) => before[i]).map((i) => [i, before[i]]))
     const text = pic ? found!.pic?.text ?? pic.text : [`The red ${out.length === 1 ? `${unmark(out[0])[1]} in ${cellName(cells[0])} can’t be right, so it goes` : 'numbers can’t be right, so they go'}.`]
     return { ...blank, kind: 'out', pattern, found, cell: cells[0], yellow: pic?.yellow ?? [], green: pic?.green ?? [], blue: pic?.blue ?? cells, tint: pic?.tint ?? [], pic, small, key: found?.shape ?? [], out, text }
   }

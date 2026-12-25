@@ -4,6 +4,8 @@ import { boardsFor, pick, shuffled, type Level, type Position, type Rnd } from '
 
 interface PackManifest {
   generatedAt: string
+  /** Boards in each file. Missing from packs made before buckets were split up */
+  shard?: number
   availableIds: number[]
   levelCounts: Record<Level, number>
   techCounts: Record<string, number>
@@ -16,8 +18,7 @@ interface LevelPacks {
 }
 
 let manifestPromise: Promise<PackManifest | null> | null = null
-let levelsPromise: Promise<LevelPacks | null> | null = null
-const techPromises = new Map<number, Promise<Position[] | null>>()
+const packs = new Map<string, Promise<unknown>>()
 
 function softenEasy(p: Puzzle, rnd: Rnd): Puzzle {
   const cells = [...p.puzzle]
@@ -32,7 +33,7 @@ function softenEasy(p: Puzzle, rnd: Rnd): Puzzle {
 
 function loadManifest(): Promise<PackManifest | null> {
   if (!manifestPromise) {
-    manifestPromise = fetch('/packs/manifest.json', { cache: 'no-cache' })
+    manifestPromise = fetch('/packs/manifest.json', { cache: 'no-cache', signal: AbortSignal.timeout(6000) })
       .then((r) => (r.ok ? (r.json() as Promise<PackManifest>) : null))
       .catch(() => null)
       .then((res) => { if (!res) manifestPromise = null; return res })
@@ -40,30 +41,31 @@ function loadManifest(): Promise<PackManifest | null> {
   return manifestPromise
 }
 
-function loadLevels(): Promise<LevelPacks | null> {
-  if (!levelsPromise) {
-    levelsPromise = fetch('/packs/levels.json', { cache: 'no-cache' })
-      .then((r) => (r.ok ? (r.json() as Promise<LevelPacks>) : null))
+/** One file, remembered so it's only fetched once. Null if it can't be had. */
+function load<T>(file: string): Promise<T | null> {
+  if (!packs.has(file)) {
+    packs.set(file, fetch(`/packs/${file}.json`, { cache: 'no-cache', signal: AbortSignal.timeout(6000) })
+      .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then((res) => { if (!res) levelsPromise = null; return res })
+      .then((res) => { if (!res) packs.delete(file); return res }))
   }
-  return levelsPromise
+  return packs.get(file) as Promise<T | null>
 }
 
-function loadTech(id: number): Promise<Position[] | null> {
-  if (!techPromises.has(id)) {
-    const p = fetch(`/packs/tech-${id}.json`, { cache: 'no-cache' })
-      .then((r) => (r.ok ? (r.json() as Promise<Position[]>) : null))
-      .catch(() => null)
-      .then((res) => { if (!res) techPromises.delete(id); return res })
-    techPromises.set(id, p)
-  }
-  return techPromises.get(id)!
+/** Buckets are split into small files, so pick one of them */
+const someFile = (name: string, count: number, shard: number) => `${name}-${Math.floor(Math.random() * Math.ceil(count / shard))}`
+
+async function levelPool(level: Level): Promise<Puzzle[] | null | undefined> {
+  const m = await loadManifest()
+  return m?.shard ? load<Puzzle[]>(someFile(level, m.levelCounts[level], m.shard)) : (await load<LevelPacks>('levels'))?.[level]
+}
+async function techPool(id: number): Promise<Position[] | null> {
+  const m = await loadManifest()
+  return load<Position[]>(m?.shard ? someFile(`tech-${id}`, m.techCounts[id] ?? 0, m.shard) : `tech-${id}`)
 }
 
 export async function fetchPuzzle(level: Level): Promise<Puzzle> {
-  const packs = await loadLevels()
-  const pool = packs?.[level]
+  const pool = await levelPool(level)
   if (pool?.length) {
     const base = pick(pool)
     const s = shuffled({ id: 0, puzzle: base.puzzle, solution: base.solution, position: '', before: [], after: [] })
@@ -87,7 +89,7 @@ export async function fetchPattern(ids: number[]): Promise<Position | null> {
       if (r <= 0) { idx = i; break }
     }
     const [chosenId] = remaining.splice(idx, 1)
-    const pack = await loadTech(chosenId)
+    const pack = await techPool(chosenId)
     if (pack?.length) {
       return shuffled(pick(pack))
     }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -13,18 +14,41 @@ type Puzzle struct {
 	Solution string `json:"solution"`
 }
 
-// pickPuzzle takes one from levels.json and moves it around, so it can't be looked up
-// in the public pack file. The file is read each time because the packs keep changing.
+func readJSON(dir, file string, into any) error {
+	raw, err := os.ReadFile(filepath.Join(dir, file))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, into)
+}
+
+// levelPool reads some puzzles for a level. Each level is split into small files, and the
+// manifest says how many. Packs made before that have them all in levels.json.
+func levelPool(dir, level string) (pool []Puzzle, err error) {
+	var manifest struct {
+		Shard       int            `json:"shard"`
+		LevelCounts map[string]int `json:"levelCounts"`
+	}
+	if readJSON(dir, "manifest.json", &manifest) == nil && manifest.Shard > 0 {
+		files := (manifest.LevelCounts[level] + manifest.Shard - 1) / manifest.Shard
+		if files < 1 {
+			return nil, nil
+		}
+		err = readJSON(dir, fmt.Sprintf("%s-%d.json", level, rand.IntN(files)), &pool)
+		return pool, err
+	}
+	var packs map[string][]Puzzle
+	err = readJSON(dir, "levels.json", &packs)
+	return packs[level], err
+}
+
+// pickPuzzle takes one and moves it around, so it can't be looked up in the public
+// pack files. They're read each time because the packs keep changing.
 func pickPuzzle(dir, level string) (Puzzle, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, "levels.json"))
+	pool, err := levelPool(dir, level)
 	if err != nil {
 		return Puzzle{}, err
 	}
-	var packs map[string][]Puzzle
-	if err := json.Unmarshal(raw, &packs); err != nil {
-		return Puzzle{}, err
-	}
-	pool := packs[level]
 	if len(pool) == 0 {
 		return Puzzle{}, errors.New("no puzzles for " + level)
 	}

@@ -283,6 +283,12 @@ export function find(id: number, c: number[], naive?: number[]): Found[] {
 
 export const same = (a: Mark[], b: Mark[]) => a.length === b.length && a.every((m) => b.includes(m))
 
+function howMany(out: Mark[]) {
+  const ds = [...new Set(out.map((m) => unmark(m)[1]))].sort()
+  if (out.length === 1) return `There’s one small number to cross out, and it’s ${an(ds[0])}.`
+  return `There are ${out.length} small numbers to cross out${ds.length === 1 ? `, ${out.length === 2 ? 'both' : 'all'} ${ds[0]}s` : `: ${list(ds.map((d) => `${d}s`))}`}.`
+}
+
 /** Every right answer on a board, the one the generator had in mind first. */
 export function answers(p: Position): Found[] {
   const out = CELLS.flatMap((i) => digitsOf(p.before[i] & ~p.after[i]).map((d) => mark(i, d)))
@@ -299,17 +305,13 @@ export function answers(p: Position): Found[] {
   }
   const near = (f: Found) => (same(f.out, out) ? 2 : f.out.every((m) => out.includes(m)) ? 1 : 0)
   all.sort((a, b) => near(b) - near(a) || b.out.length - a.out.length)
-  const ds = [...new Set(out.map((m) => unmark(m)[1]))].sort()
-  const fallback: Found | null = out.length ? {
-    shape: [], out, text: [],
-    hint: out.length === 1 ? `There’s one small number to cross out, and it’s ${an(ds[0])}.` : `There are ${out.length} small numbers to cross out${ds.length === 1 ? `, ${out.length === 2 ? 'both' : 'all'} ${ds[0]}s` : `: ${list(ds.map((d) => `${d}s`))}`}.`,
-  } : null
+  const fallback: Found | null = out.length ? { shape: [], out, text: [], hint: howMany(out) } : null
   // The harder ones have no finder here, so work back from what the generator says goes
   if (!all.length && fallback) {
     const e = explain(p.id, p.before, parse(p.position), out)
     if (e) {
       const more = out.length - e.out.length
-      all.push({ shape: e.shape, out: e.out, text: more && !e.pic.trial ? [...e.pic.text, `${more === 1 ? 'One more goes' : `${more} more go`} in the same sort of way.`] : e.pic.text, hint: fallback.hint, pic: e.pic })
+      all.push({ shape: e.shape, out: e.out, text: more && !e.pic.trial ? [...e.pic.text, `${more === 1 ? 'One more goes' : `${more} more go`} in the same sort of way.`] : e.pic.text, hint: howMany(e.out), pic: e.pic })
     }
   }
   if (all.length) {

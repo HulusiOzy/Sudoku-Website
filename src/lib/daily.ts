@@ -6,7 +6,7 @@ import { LEVELS, boardsFor, pick, seeded, type Level } from './sudoku'
 export const dayOf = (d: Date) => d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate()
 export const dateOf = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 /** When the next ones come out, on the player's own clock */
-export const nextAt = () => new Date(Date.UTC(2026, 0, 1)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+export const nextAt = (now = Date.now()) => new Date((Math.floor(now / 864e5) + 1) * 864e5).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
 export interface Today { day: number; date: string; puzzles: Record<Level, Puzzle> }
 

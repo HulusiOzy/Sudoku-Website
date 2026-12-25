@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """
 Generate & accumulate static Blood Sudoku puzzle packs into dist/packs/.
-- Merges with existing packs so rare technique finds are NEVER lost.
+- Each bucket (a level or a technique) is split into small files of SHARD boards: easy-0.json, tech-4-0.json, ...
+  so a page only downloads one of them, and only files that changed are written.
+- A bucket grows up to its cap and then stops. Boards already there are never replaced or lost.
 - Supports time-boxed runs (--hours 12) or fixed batches (--stream 50000).
-- Periodic atomic flushes (every 5 min + on SIGINT/SIGTERM) and flock overlap protection.
-- Bounded memory (~15 MB RSS) even over multi-hour runs.
+- Saves every 5 min and on SIGINT/SIGTERM. Only one run at a time.
+- Keeps the unfinished file of each bucket in memory, and 8 bytes for every board to spot repeats.
 """
 from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import random
-import shutil
 import signal
 import subprocess
 import sys
@@ -28,7 +30,8 @@ LOCK_FILE = ROOT / ".packs.lock"
 
 STOP_REQUESTED = False
 DAILY_AHEAD = 30
-REFRESH = 20  # New puzzles a full bin takes per batch. The rest are skipped unread to save CPU
+SHARD = 200  # Boards in one file. Changing this means starting the packs again
+LEVELS = ("easy", "medium", "hard")
 
 
 def _handle_stop(signum, _frame) -> None:
@@ -36,32 +39,111 @@ def _handle_stop(signum, _frame) -> None:
     STOP_REQUESTED = True
 
 
-def load_existing(out_dir: Path) -> tuple[dict[str, list[dict]], dict[int, list[dict]]]:
-    levels: dict[str, list[dict]] = {"easy": [], "medium": [], "hard": []}
-    tech: dict[int, list[dict]] = {}
-    if not out_dir.exists():
-        return levels, tech
+def write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
 
-    lvl_file = out_dir / "levels.json"
-    if lvl_file.exists():
-        try:
-            data = json.loads(lvl_file.read_text())
-            for k in ("easy", "medium", "hard"):
-                if isinstance(data.get(k), list):
-                    levels[k] = data[k]
-        except Exception:
-            pass
 
-    for tf in out_dir.glob("tech-*.json"):
-        try:
-            tid = int(tf.stem.split("-")[1])
-            items = json.loads(tf.read_text())
-            if isinstance(items, list) and items:
-                tech[tid] = items
-        except Exception:
-            pass
+def compact(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"))
 
-    return levels, tech
+
+def fingerprint(board: str) -> int:
+    return int.from_bytes(hashlib.blake2b(board.encode(), digest_size=8).digest(), "big")
+
+
+class Bucket:
+    """One level or technique. Finished files stay on disk; only the last, unfinished one is held here."""
+
+    def __init__(self, out_dir: Path, name: str, key: str, cap: int) -> None:
+        self.out_dir, self.name, self.key, self.cap = out_dir, name, key, cap
+        self.count = 0
+        self.tail: list[str] = []
+        self.seen: set[int] = set()
+        self.dirty = False
+
+    def path(self, k: int) -> Path:
+        return self.out_dir / f"{self.name}-{k}.json"
+
+    @property
+    def full(self) -> bool:
+        return self.count >= self.cap
+
+    def load(self) -> None:
+        k = 0
+        while self.path(k).exists():
+            # A damaged file should stop the run, not quietly lose boards
+            items = json.loads(self.path(k).read_text())
+            if len(items) > SHARD or (len(items) < SHARD and self.path(k + 1).exists()):
+                raise SystemExit(f"{self.path(k)} has {len(items)} boards, expected {SHARD}")
+            items = items[: max(0, self.cap - self.count)]
+            self.seen.update(fingerprint(x[self.key]) for x in items)
+            self.count += len(items)
+            self.tail = [compact(x) for x in items] if len(items) < SHARD else []
+            self.dirty = bool(self.tail) and self.full
+            if self.full:
+                break
+            k += 1
+
+    def add(self, item: dict) -> bool:
+        mark = fingerprint(item[self.key])
+        if self.full or mark in self.seen:
+            return False
+        self.seen.add(mark)
+        self.tail.append(compact(item))
+        self.count += 1
+        self.dirty = True
+        if len(self.tail) == SHARD:
+            self.save()
+            self.tail = []
+        return True
+
+    def save(self) -> None:
+        if self.dirty and self.tail:
+            write_atomic(self.path((self.count - 1) // SHARD), "[" + ",".join(self.tail) + "]")
+        self.dirty = False
+
+    def drop_extra(self) -> None:
+        """Files past the end, left over when a cap is lowered"""
+        k = -(-self.count // SHARD)
+        while self.path(k).exists():
+            self.path(k).unlink()
+            k += 1
+
+
+def load_buckets(out_dir: Path, level_cap: int, tech_cap: int) -> tuple[dict[str, Bucket], dict[int, Bucket], list[Path]]:
+    levels = {k: Bucket(out_dir, k, "puzzle", level_cap) for k in LEVELS}
+    tech = {tid: Bucket(out_dir, f"tech-{tid}", "position", tech_cap) for tid in range(49)}
+    for bucket in (*levels.values(), *tech.values()):
+        bucket.load()
+
+    # From when a bucket was one big file: copy those boards in. The files go once the new manifest is saved
+    old = [p for p in (out_dir / "levels.json", *(out_dir / f"tech-{tid}.json" for tid in range(49))) if p.exists()]
+    for path in old:
+        data = json.loads(path.read_text())
+        parts = [(levels[k], data.get(k, [])) for k in LEVELS] if path.name == "levels.json" else [(tech[int(path.stem.split("-")[1])], data)]
+        for bucket, items in parts:
+            for item in items:
+                bucket.add(item)
+    return levels, tech, old
+
+
+def save_manifest(out_dir: Path, levels: dict[str, Bucket], tech: dict[int, Bucket], total: int, elapsed: float) -> dict:
+    for bucket in (*levels.values(), *tech.values()):
+        bucket.save()
+    manifest = {
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "lastRunStreamed": total,
+        "lastRunSeconds": round(elapsed, 1),
+        "shard": SHARD,
+        "availableIds": [tid for tid, b in tech.items() if b.count],
+        "levelCounts": {k: b.count for k, b in levels.items()},
+        "techCounts": {str(tid): b.count for tid, b in tech.items() if b.count},
+    }
+    # Last, so it never mentions a file that isn't there yet
+    write_atomic(out_dir / "manifest.json", compact(manifest))
+    return manifest
 
 
 def daily_puzzle(key: str, level: str) -> dict:
@@ -99,46 +181,6 @@ def load_daily(out_dir: Path) -> dict[str, dict]:
     return daily
 
 
-def flush_atomic(
-    out_dir: Path,
-    daily: dict[str, dict],
-    levels: dict[str, list[dict]],
-    tech: dict[int, list[dict]],
-    total_streamed: int,
-    elapsed: float,
-) -> dict:
-    tmp_dir = out_dir.parent / f".packs_tmp_{os.getpid()}"
-    if tmp_dir.exists():
-        shutil.rmtree(tmp_dir)
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-
-    (tmp_dir / "dailies.json").write_text(json.dumps(daily, separators=(",", ":")))
-    (tmp_dir / "levels.json").write_text(json.dumps(levels, separators=(",", ":")))
-    for tid, items in sorted(tech.items()):
-        (tmp_dir / f"tech-{tid}.json").write_text(json.dumps(items, separators=(",", ":")))
-
-    manifest = {
-        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "lastRunStreamed": total_streamed,
-        "lastRunSeconds": round(elapsed, 1),
-        "availableIds": sorted(tech.keys()),
-        "levelCounts": {k: len(v) for k, v in levels.items()},
-        "techCounts": {str(k): len(v) for k, v in sorted(tech.items())},
-    }
-    (tmp_dir / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
-
-    old_dir = out_dir.parent / f".packs_old_{os.getpid()}"
-    if old_dir.exists():
-        shutil.rmtree(old_dir)
-    if out_dir.exists():
-        out_dir.rename(old_dir)
-    tmp_dir.rename(out_dir)
-    if old_dir.exists():
-        shutil.rmtree(old_dir)
-
-    return manifest
-
-
 def start_batch(batch_size: int) -> subprocess.Popen:
     return subprocess.Popen(
         [str(SUDOKU_BIN), "--stream", str(batch_size)],
@@ -150,21 +192,14 @@ def start_batch(batch_size: int) -> subprocess.Popen:
 def run_batch(
     proc: subprocess.Popen,
     batch_size: int,
-    levels: dict[str, list[dict]],
-    seen_level: dict[str, set[str]],
-    level_cursor: dict[str, int],
-    tech: dict[int, list[dict]],
-    seen_tech: dict[int, set[str]],
-    tech_cursor: dict[int, int],
-    level_cap: int,
-    tech_cap: int,
+    levels: dict[str, Bucket],
+    tech: dict[int, Bucket],
     deadline: float | None,
 ) -> tuple[int, subprocess.Popen | None]:
     """Save one batch while the next one is already being generated."""
     following = None
     assert proc.stdout is not None
     records = 0
-    taken: dict[object, int] = {}
     try:
         for line in proc.stdout:
             if STOP_REQUESTED:
@@ -176,75 +211,22 @@ def run_batch(
             records += 1
             if records == 1 and deadline is not None and time.monotonic() < deadline:
                 following = start_batch(batch_size)
-            # Lines start {"id":4,"max_tech":9,"level":"medium", so peek before parsing it all
+            # Lines start {"id":4,"max_tech":9,"level":"medium", so peek and skip full buckets without parsing it all
             head = line[:60].split(b",", 3)
             try:
-                peek_id, peek_lvl = int(head[0][6:]), head[2][9:-1].decode()
-                want = [
-                    k
-                    for k, size, cap in (
-                        (peek_id, len(tech.get(peek_id, ())), tech_cap),
-                        (peek_lvl, len(levels.get(peek_lvl, ())), level_cap),
-                    )
-                    if size < cap or taken.get(k, 0) < REFRESH
-                ]
-                if not want:
+                by_tech, by_level = tech.get(int(head[0][6:])), levels.get(head[2][9:-1].decode())
+                if (by_tech is None or by_tech.full) and (by_level is None or by_level.full):
                     continue
                 rec = json.loads(line)
             except (ValueError, IndexError):
                 continue
-            for k in want:
-                taken[k] = taken.get(k, 0) + 1
-
-            puzzle = rec.get("puzzle", "")
-            solution = rec.get("solution", "")
-            lvl = rec.get("level", "")
-            tid = int(rec.get("id", -1))
-
-            # Rolling level buckets (keep unique, overwrite oldest once full)
-            if lvl in levels and puzzle and solution and puzzle not in seen_level[lvl]:
-                bucket = levels[lvl]
-                item = {"puzzle": puzzle, "solution": solution}
-                if len(bucket) < level_cap:
-                    bucket.append(item)
-                    seen_level[lvl].add(puzzle)
-                else:
-                    idx = level_cursor[lvl] % level_cap
-                    old_p = bucket[idx].get("puzzle", "")
-                    seen_level[lvl].discard(old_p)
-                    bucket[idx] = item
-                    seen_level[lvl].add(puzzle)
-                    level_cursor[lvl] = (idx + 1) % level_cap
-
-            # Accumulating/rolling technique buckets (rare techniques grow up to tech_cap and never shrink!)
-            if (
-                0 <= tid <= 48
-                and rec.get("position")
-                and isinstance(rec.get("before"), list)
-                and isinstance(rec.get("after"), list)
-            ):
-                pos = rec["position"]
-                bucket = tech.setdefault(tid, [])
-                s_set = seen_tech.setdefault(tid, set())
-                if pos not in s_set:
-                    item = {
-                        "id": tid,
-                        "puzzle": puzzle,
-                        "position": pos,
-                        "solution": solution,
-                        "before": rec["before"],
-                        "after": rec["after"],
-                    }
-                    if len(bucket) < tech_cap:
-                        bucket.append(item)
-                        s_set.add(pos)
-                    else:
-                        idx = tech_cursor.get(tid, 0) % tech_cap
-                        old_pos = bucket[idx].get("position", "")
-                        s_set.discard(old_pos)
-                        bucket[idx] = item
-                        s_set.add(pos)
-                        tech_cursor[tid] = (idx + 1) % tech_cap
+            puzzle, solution = rec.get("puzzle"), rec.get("solution")
+            if not puzzle or not solution:
+                continue
+            if by_level is not None:
+                by_level.add({"puzzle": puzzle, "solution": solution})
+            if by_tech is not None and rec.get("position") and isinstance(rec.get("before"), list) and isinstance(rec.get("after"), list):
+                by_tech.add({"id": rec["id"], "puzzle": puzzle, "position": rec["position"], "solution": solution, "before": rec["before"], "after": rec["after"]})
     finally:
         try:
             proc.wait(timeout=5)
@@ -260,8 +242,8 @@ def main() -> None:
     ap.add_argument("--hours", type=float, default=0, help="Keep going for N hours (e.g. 12). Default: one batch")
     ap.add_argument("--daily-only", action="store_true", help="Only fill in missing daily puzzles")
     ap.add_argument("--stream", type=int, default=3000, help="Puzzles per Blood batch (or total without --hours)")
-    ap.add_argument("--level-cap", type=int, default=1000, help="Max puzzles per difficulty level (default: 1000)")
-    ap.add_argument("--tech-cap", type=int, default=200, help="Max practice positions per technique ID (default: 200)")
+    ap.add_argument("--level-cap", type=int, default=10000, help="Max puzzles per difficulty level (default: 10000)")
+    ap.add_argument("--tech-cap", type=int, default=10000, help="Max practice positions per technique ID (default: 10000)")
     ap.add_argument("--flush-every", type=int, default=300, help="Flush packs to disk every N seconds during long runs")
     ap.add_argument("--out", type=Path, default=DIST_PACKS)
     args = ap.parse_args()
@@ -279,25 +261,18 @@ def main() -> None:
     signal.signal(signal.SIGINT, _handle_stop)
     signal.signal(signal.SIGTERM, _handle_stop)
 
-    levels, tech = load_existing(args.out)
+    args.out.mkdir(parents=True, exist_ok=True)
     daily = load_daily(args.out)
+    write_atomic(args.out / "dailies.json", compact(daily))
     if args.daily_only:
-        args.out.mkdir(parents=True, exist_ok=True)
-        tmp = args.out / ".daily.tmp"
-        tmp.write_text(json.dumps(daily, separators=(",", ":")))
-        tmp.replace(args.out / "dailies.json")
         print(f"Daily puzzles ready up to {max(daily)}")
         return
-    # Trim if caps were lowered
-    for k in ("easy", "medium", "hard"):
-        levels[k] = levels[k][-args.level_cap :]
-    for tid in list(tech.keys()):
-        tech[tid] = tech[tid][-args.tech_cap :]
-
-    seen_level = {k: {x["puzzle"] for x in levels[k]} for k in ("easy", "medium", "hard")}
-    level_cursor = {k: 0 for k in ("easy", "medium", "hard")}
-    seen_tech = {tid: {x["position"] for x in items} for tid, items in tech.items()}
-    tech_cursor = {tid: 0 for tid in tech}
+    levels, tech, old = load_buckets(args.out, args.level_cap, args.tech_cap)
+    save_manifest(args.out, levels, tech, 0, 0)
+    for bucket in (*levels.values(), *tech.values()):
+        bucket.drop_extra()
+    for path in old:
+        path.unlink()
 
     t0 = time.monotonic()
     deadline = (t0 + args.hours * 3600) if args.hours > 0 else None
@@ -310,9 +285,7 @@ def main() -> None:
         batches += 1
         got, proc = run_batch(
             proc, args.stream,
-            levels, seen_level, level_cursor,
-            tech, seen_tech, tech_cursor,
-            args.level_cap, args.tech_cap,
+            levels, tech,
             deadline,
         )
         total_records += got
@@ -323,16 +296,16 @@ def main() -> None:
             proc.wait()
             break
         if now - last_flush >= args.flush_every:
-            m = flush_atomic(args.out, daily, levels, tech, total_records, now - t0)
+            m = save_manifest(args.out, levels, tech, total_records, now - t0)
             last_flush = now
             print(
                 f"[{now - t0:.0f}s] checkpoint: {total_records} records, "
-                f"{len(m['availableIds'])} tech IDs, levels={m['levelCounts']}",
+                f"{sum(b.full for b in tech.values())}/49 techniques full, {sum(m['techCounts'].values())} boards, levels={m['levelCounts']}",
                 flush=True,
             )
 
     elapsed = time.monotonic() - t0
-    manifest = flush_atomic(args.out, daily, levels, tech, total_records, elapsed)
+    manifest = save_manifest(args.out, levels, tech, total_records, elapsed)
     total_kb = sum(f.stat().st_size for f in args.out.iterdir() if f.is_file()) / 1024
     print(
         f"Done in {elapsed:.1f}s ({batches} batch(es), {total_records} Blood records) -> "
