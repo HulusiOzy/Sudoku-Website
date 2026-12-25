@@ -18,7 +18,8 @@ interface LevelPacks {
 }
 
 let manifestPromise: Promise<PackManifest | null> | null = null
-const packs = new Map<string, Promise<unknown>>()
+/** Files kept as plain text, which takes far less memory than the boards do unpacked */
+const packs = new Map<string, Promise<string | null>>()
 
 function softenEasy(p: Puzzle, rnd: Rnd): Puzzle {
   const cells = [...p.puzzle]
@@ -42,18 +43,40 @@ function loadManifest(): Promise<PackManifest | null> {
 }
 
 /** One file, remembered so it's only fetched once. Null if it can't be had. */
-function load<T>(file: string): Promise<T | null> {
-  if (!packs.has(file)) {
-    packs.set(file, fetch(`/packs/${file}.json`, { cache: 'no-cache', signal: AbortSignal.timeout(6000) })
-      .then((r) => (r.ok ? r.json() : null))
+function download(file: string): Promise<string | null> {
+  let text = packs.get(file)
+  if (!text) {
+    text = fetch(`/packs/${file}.json`, { cache: 'no-cache', signal: AbortSignal.timeout(6000) })
+      .then((r) => (r.ok ? r.text() : null))
       .catch(() => null)
-      .then((res) => { if (!res) packs.delete(file); return res }))
+      .then((res) => { if (!res) packs.delete(file); return res })
+    packs.set(file, text)
   }
-  return packs.get(file) as Promise<T | null>
+  return text
+}
+async function load<T>(file: string): Promise<T | null> {
+  const text = await download(file)
+  try { return text ? (JSON.parse(text) as T) : null } catch { packs.delete(file); return null }
 }
 
-/** Buckets are split into small files, so pick one of them */
-const someFile = (name: string, count: number, shard: number) => `${name}-${Math.floor(Math.random() * Math.ceil(count / shard))}`
+/** Buckets are split into small files. Pick one, and stay with it until the page is reloaded. */
+const chosen = new Map<string, string>()
+function someFile(name: string, count: number, shard: number) {
+  if (!chosen.has(name)) chosen.set(name, `${name}-${Math.floor(Math.random() * Math.ceil(count / shard))}`)
+  return chosen.get(name)!
+}
+
+/** Fetches a file of boards for every level, then for every pattern in order, so they open straight away */
+export async function warmUp(ids: number[]) {
+  const m = await loadManifest()
+  if (!m?.shard) return
+  const { shard, levelCounts, techCounts } = m
+  await Promise.all((['easy', 'medium', 'hard'] as Level[]).map((l) => download(someFile(l, levelCounts[l], shard))))
+  const queue = ids.filter((id) => techCounts[id])
+  // Three at a time, which leaves room for whatever the player opens
+  const worker = async () => { for (let id; (id = queue.shift()) !== undefined;) await download(someFile(`tech-${id}`, techCounts[id], shard)) }
+  await Promise.all([worker(), worker(), worker()])
+}
 
 async function levelPool(level: Level): Promise<Puzzle[] | null | undefined> {
   const m = await loadManifest()
