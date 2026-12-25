@@ -18,6 +18,9 @@ var levels = []string{"easy", "medium", "hard"}
 
 const maxCustom, maxCustomPerIP = 500, 10
 
+// How long a custom tournament can last, in minutes
+const minMins, usualMins, maxMins = 5, 60, 24 * 60
+
 type Server struct {
 	sync.Mutex
 	rooms map[string]*Room
@@ -83,6 +86,7 @@ type body struct {
 	Token string `json:"token"`
 	Grid  string `json:"grid"`
 	Join  bool   `json:"join"`
+	Mins  int    `json:"mins"`
 }
 
 func clientIP(r *http.Request) string {
@@ -130,6 +134,13 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, b body) {
 		fail(w, 400, "Pick a level.")
 		return
 	}
+	if b.Mins == 0 {
+		b.Mins = usualMins
+	}
+	if b.Mins < minMins || b.Mins > maxMins {
+		fail(w, 400, "Pick a time from 5 minutes to 24 hours.")
+		return
+	}
 	s.Lock()
 	defer s.Unlock()
 	ip, all, mine := clientIP(r), 0, 0
@@ -145,7 +156,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, b body) {
 		fail(w, 429, "There are too many open lobbies. Try again later.")
 		return
 	}
-	room := &Room{id: newID(8), level: b.Level, custom: true, state: "open", limit: time.Hour, touched: time.Now(), ip: ip, subs: map[chan struct{}]bool{}}
+	room := &Room{id: newID(8), level: b.Level, custom: true, state: "open", limit: time.Duration(b.Mins) * time.Minute, touched: time.Now(), ip: ip, subs: map[chan struct{}]bool{}}
 	s.rooms[room.id] = room
 	if !b.Join { // Pages from before this was added join separately
 		reply(w, 200, map[string]string{"id": room.id})

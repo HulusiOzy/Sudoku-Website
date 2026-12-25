@@ -69,4 +69,8 @@ export function shuffled(p: Position, rnd: Rnd = Math.random): Position {
 }
 
 export const boardsFor = (ids: number[]) => positions.filter((p) => ids.includes(p.id))
-export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+/** 4:05, or 1:04:05 from an hour up */
+export const clock = (s: number) => {
+  const two = (n: number) => String(n).padStart(2, '0'), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`
+}

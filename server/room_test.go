@@ -182,3 +182,48 @@ func TestListShowsShapeNotNumbers(t *testing.T) {
 		t.Fatal("the board changed at the start")
 	}
 }
+
+func TestCustomTimes(t *testing.T) {
+	s, _ := setup(t)
+	for _, c := range []struct {
+		mins string
+		code int
+		want time.Duration
+	}{{"", 200, time.Hour}, {`,"mins":5`, 200, 5 * time.Minute}, {`,"mins":1440`, 200, 24 * time.Hour},
+		{`,"mins":4`, 400, 0}, {`,"mins":1441`, 400, 0}, {`,"mins":-60`, 400, 0}, {`,"mins":"x"`, 400, 0}} {
+		r := httptest.NewRequest("POST", "/api/tournaments", strings.NewReader(`{"level":"easy","join":true`+c.mins+`}`))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.routes().ServeHTTP(w, r)
+		var got struct{ ID string }
+		json.Unmarshal(w.Body.Bytes(), &got)
+		if w.Code != c.code || (c.code == 200 && s.rooms[got.ID].limit != c.want) {
+			t.Fatalf("%q: %d %s", c.mins, w.Code, w.Body)
+		}
+	}
+}
+
+// Closing the page ends a short race for you, but not a long one.
+func TestLongRaceWaits(t *testing.T) {
+	_, now := setup(t)
+	for _, c := range []struct {
+		limit time.Duration
+		want  string
+	}{{time.Hour, "over"}, {24 * time.Hour, "racing"}} {
+		r := &Room{custom: true, level: "easy", state: "racing", limit: c.limit, starts: now, ends: now.Add(c.limit), game: Puzzle{sol, sol}, subs: map[chan struct{}]bool{}}
+		p := r.add(now)
+		r.tick(now.Add(50*time.Minute), "")
+		if r.state != c.want {
+			t.Fatalf("%v: %s, want %s", c.limit, r.state, c.want)
+		}
+		if c.want == "racing" {
+			if r.tick(now.Add(c.limit+time.Second), ""); r.state != "over" {
+				t.Fatal("didn't end on time")
+			}
+			r.state, p.left = "racing", true
+			if r.tick(now.Add(time.Minute), ""); r.state != "over" {
+				t.Fatal("didn't end when everyone left")
+			}
+		}
+	}
+}

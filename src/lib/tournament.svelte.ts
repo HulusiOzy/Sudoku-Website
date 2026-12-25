@@ -3,6 +3,8 @@ import type { Level } from './sudoku'
 export interface Player { name: string; you?: boolean; host?: boolean; filled: number; secs?: number; away?: boolean }
 export interface Room {
   id: string; level: Level; custom: boolean; state: 'open' | 'racing' | 'over'
+  /** How long it lasts, in minutes. Only custom ones say. */
+  mins?: number
   now: number; starts?: number; ends?: number; cells?: number; puzzle?: string; players: Player[]
 }
 export interface Hourly {
@@ -41,8 +43,8 @@ export function lastListing(): Listing | null {
 interface Joined { token: string; room?: Room }
 /** Tournaments just made here. The server seats you in the same reply, so the lobby can open at once. */
 const made = new Map<string, Joined>()
-export async function create(level: string) {
-  const { id, token, room } = await call<{ id: string } & Partial<Joined>>('', { level, join: true })
+export async function create(level: string, mins: number) {
+  const { id, token, room } = await call<{ id: string } & Partial<Joined>>('', { level, mins, join: true })
   if (token) made.set(id, { token, room })
   return id
 }
@@ -50,6 +52,29 @@ export async function create(level: string) {
 /* The seat is remembered for this tab only, so a refresh keeps it and a second tab is a second person. */
 const remember = (id: string, token: string) => { try { sessionStorage.setItem(`seat-${id}`, token) } catch { /* fine without */ } }
 const remembered = (id: string) => { try { return sessionStorage.getItem(`seat-${id}`) ?? '' } catch { return '' } }
+
+/* A copy that outlasts the tab, so you can come back to a long match by its link. It's only used once joining
+   normally has failed, which is what keeps a second tab a second person. */
+interface Kept { token: string; at: number; v?: number[]; n?: number[] }
+const KEPT = 'matches', DAY = 864e5
+function kept(): Record<string, Kept> {
+  try {
+    const all = JSON.parse(localStorage.getItem(KEPT) ?? '{}') as Record<string, Kept>
+    return Object.fromEntries(Object.entries(all).filter(([, k]) => k?.at > Date.now() - 2 * DAY))
+  } catch { return {} }
+}
+function keep(id: string, k: Omit<Kept, 'at'> | null) {
+  const all = kept()
+  if (k) all[id] = { ...k, at: Date.now() }
+  else delete all[id]
+  try { localStorage.setItem(KEPT, JSON.stringify(all)) } catch { /* fine without */ }
+}
+
+/** 90 is 1 hour 30 minutes */
+export function lasting(mins: number) {
+  const some = (n: number, what: string) => (n ? `${n} ${what}${n === 1 ? '' : 's'}` : '')
+  return [some(Math.floor(mins / 60), 'hour'), some(mins % 60, 'minute')].filter(Boolean).join(' ')
+}
 
 /** A clock that ticks along with the server's */
 export class Ticker {
@@ -83,6 +108,7 @@ export class Seat {
   private sit({ token, room }: Joined) {
     this.token = token
     remember(this.id, token)
+    if (kept()[this.id]?.token !== token) keep(this.id, { token })
     if (this.closed) return
     if (room) this.update(room)
     this.listen()
@@ -90,8 +116,10 @@ export class Seat {
   private update(room: Room) { this.room = room; this.lost = false; this.clock.set(room.now) }
 
   private async join() {
+    const join = (token: string) => call<Joined>(`/${this.id}/join`, { token })
+    const mine = remembered(this.id), old = kept()[this.id]?.token
     try {
-      this.sit(await call<Joined>(`/${this.id}/join`, { token: remembered(this.id) }))
+      this.sit(await join(mine).catch((e) => { if (old && old !== mine) return join(old); throw e }))
     } catch (e) { this.error = (e as Error).message }
   }
   private listen() {
@@ -105,6 +133,18 @@ export class Seat {
     }
   }
   async start() { try { await call(`/${this.id}/start`, { token: this.token }) } catch (e) { this.error = (e as Error).message } }
+  /** Your board, saved here as you go, so a refresh or coming back later doesn't cost you it */
+  save(v: number[], n: number[]) {
+    try { sessionStorage.setItem(`board-${this.id}`, JSON.stringify({ v, n })) } catch { /* fine without */ }
+    keep(this.id, { token: this.token, v, n })
+  }
+  saved(): { v: number[]; n: number[] } | null {
+    let s: { v?: number[]; n?: number[] } | null = null
+    try { s = JSON.parse(sessionStorage.getItem(`board-${this.id}`) ?? 'null') } catch { /* unreadable */ }
+    const k = kept()[this.id]
+    if (!s && k?.token === this.token) s = k
+    return s?.v?.length === 81 && s.n?.length === 81 ? { v: s.v, n: s.n } : null
+  }
   /** Sends the newest board. While one is on its way, only the latest change waits. */
   async board(grid: string) {
     this.latest = grid
@@ -123,5 +163,5 @@ export class Seat {
   }
   /** Leaving the page keeps the seat for a moment, in case it was a refresh */
   close() { this.closed = true; this.events?.close(); this.clock.stop() }
-  async leave() { this.close(); try { await call(`/${this.id}/leave`, { token: this.token }) } catch { /* gone either way */ } }
+  async leave() { this.close(); keep(this.id, null); try { await call(`/${this.id}/leave`, { token: this.token }) } catch { /* gone either way */ } }
 }

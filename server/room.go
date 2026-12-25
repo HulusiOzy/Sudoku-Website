@@ -45,6 +45,15 @@ type Room struct {
 	subs      map[chan struct{}]bool
 }
 
+// grace is how long someone can be gone from a race before the others stop waiting.
+// In a long one people come and go, so only pressing Leave counts.
+func (r *Room) grace() time.Duration {
+	if r.limit > time.Hour {
+		return 2 * r.limit
+	}
+	return awayRace
+}
+
 func (r *Room) changed() {
 	for c := range r.subs {
 		select {
@@ -150,7 +159,7 @@ func (r *Room) tick(now time.Time, packs string) bool {
 	case "racing":
 		playing := false
 		for _, p := range r.players {
-			playing = playing || (p.done.IsZero() && !p.away(now, awayRace))
+			playing = playing || (p.done.IsZero() && !p.away(now, r.grace()))
 		}
 		if !playing || now.After(r.ends) {
 			r.state, r.ends = "over", now
@@ -204,6 +213,7 @@ type RoomView struct {
 	Custom  bool         `json:"custom"`
 	State   string       `json:"state"`
 	Now     int64        `json:"now"`
+	Mins    int          `json:"mins,omitempty"` // How long it lasts, if it's a custom one
 	Starts  int64        `json:"starts,omitempty"`
 	Ends    int64        `json:"ends,omitempty"`
 	Cells   int          `json:"cells,omitempty"`
@@ -219,7 +229,7 @@ func ms(t time.Time) int64 {
 }
 
 func (r *Room) view(me *Player, now time.Time) RoomView {
-	v := RoomView{ID: r.id, Level: r.level, Custom: r.custom, State: r.state, Now: ms(now), Starts: ms(r.starts), Ends: ms(r.ends), Players: []PlayerView{}}
+	v := RoomView{ID: r.id, Level: r.level, Custom: r.custom, State: r.state, Now: ms(now), Mins: int(r.limit.Minutes()), Starts: ms(r.starts), Ends: ms(r.ends), Players: []PlayerView{}}
 	if r.state != "open" && r.game.Puzzle != "" {
 		v.Puzzle = r.game.Puzzle
 		v.Cells = strings.Count(r.game.Puzzle, ".")
@@ -234,7 +244,7 @@ func (r *Room) view(me *Player, now time.Time) RoomView {
 		if r.state == "open" {
 			away = p.away(now, awayLobby)
 		} else if r.state == "racing" {
-			away = p.away(now, awayRace)
+			away = p.away(now, r.grace())
 		}
 		pv := PlayerView{Name: p.name, You: p == me, Host: r.custom && i == 0, Filled: p.filled, Away: away}
 		if !p.done.IsZero() {

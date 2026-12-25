@@ -6,7 +6,7 @@
   import Header from '../lib/Header.svelte'
   import Notes from '../lib/Notes.svelte'
   import { clock, levelName } from '../lib/sudoku'
-  import { Seat, until } from '../lib/tournament.svelte'
+  import { Seat, lasting, until } from '../lib/tournament.svelte'
   let { id }: { id: string } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -20,22 +20,14 @@
   const chairs = $derived(Array.from({ length: 8 }, (_, i) => ({ i, p: room?.players[i] })))
   const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`
 
-  /* A refresh in the middle of a game shouldn't cost you your board */
-  const key = $derived(`board-${id}`)
   let fill = $state.raw<Fill | null>(null)
   $effect(() => {
     if (!room?.puzzle || fill) return
-    const f = new Fill(room.puzzle)
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null') as { v: number[]; n: number[] } | null
-      if (saved?.v?.length === 81 && saved.n?.length === 81 && f.start.every((x, i) => !x || x === saved.v[i])) { f.v = saved.v; f.n = saved.n }
-    } catch { /* start fresh */ }
+    const f = new Fill(room.puzzle), had = seat.saved()
+    if (had && f.start.every((x, i) => !x || x === had.v[i])) { f.v = had.v; f.n = had.n }
     fill = f
   })
-  $effect(() => {
-    if (!fill) return
-    try { sessionStorage.setItem(key, JSON.stringify({ v: fill.v, n: fill.n })) } catch { /* fine without */ }
-  })
+  $effect(() => { if (fill) seat.save([...fill.v], [...fill.n]) })
   const grid = $derived(fill?.text ?? '')
   $effect(() => { if (grid && (fill!.mine || fill!.past.length)) seat.board(grid) })
 
@@ -67,7 +59,9 @@
   <main class="lobby">
     <h1 aria-live="polite">{room.starts ? `Starts in ${clock(until(seat.clock.now, room.starts))}` : 'Waiting for people'}</h1>
     <p class="gap">You’re <strong>{me?.name}</strong> this time.
-      {#if room.custom && !me?.host && !room.starts}{room.players[0]?.name} starts it when everyone’s here.{/if}</p>
+      {#if room.custom && !me?.host && !room.starts}{room.players[0]?.name} starts it when everyone’s here.{/if}
+      {#if room.mins}Once it starts, there’s {lasting(room.mins)} to finish.{/if}
+      {#if (room.mins ?? 0) > 60}You can close the page and come back with the same link, in this browser.{/if}</p>
     {#if room.custom}
       <label for="link">Send this link to up to 7 people</label>
       <div class="link"><input id="link" readonly value={link} onfocus={(e) => e.currentTarget.select()} /><button class="btn" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button></div>
