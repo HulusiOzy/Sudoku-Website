@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -138,5 +140,26 @@ func TestOverPreservesScoresAndRanksCorrect(t *testing.T) {
 	}
 	if v.Players[0].Away || v.Players[1].Away {
 		t.Fatalf("closing tab after race ends must not mark players away: %+v", v.Players)
+	}
+}
+
+func TestCreateSeatsYou(t *testing.T) {
+	s, _ := setup(t)
+	for _, c := range []struct {
+		body  string
+		seats int
+	}{{`{"level":"easy","join":true}`, 1}, {`{"level":"easy"}`, 0}} {
+		r := httptest.NewRequest("POST", "/api/tournaments", strings.NewReader(c.body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.routes().ServeHTTP(w, r)
+		var got struct{ ID, Token string }
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || s.rooms[got.ID] == nil {
+			t.Fatalf("%s: no room: %s", c.body, w.Body)
+		}
+		room := s.rooms[got.ID]
+		if len(room.players) != c.seats || (room.find(got.Token) != nil) != (c.seats == 1) {
+			t.Fatalf("%s: %d seated, token %q", c.body, len(room.players), got.Token)
+		}
 	}
 }

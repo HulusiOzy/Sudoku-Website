@@ -1,10 +1,12 @@
 <script lang="ts">
   import Header from '../lib/Header.svelte'
   import { LEVELS, clock, levelName } from '../lib/sudoku'
-  import { Ticker, create, listing, until, type Listing } from '../lib/tournament.svelte'
-  let list = $state.raw<Listing | null>(null)
+  import { Ticker, create, lastListing, listing, until, type Listing } from '../lib/tournament.svelte'
+  let list = $state.raw<Listing | null>(lastListing())
   let error = $state(''), level = $state('medium'), making = $state(false), problem = $state('')
   const ticker = new Ticker()
+  // svelte-ignore state_referenced_locally
+  if (list) ticker.set(list.now)
   $effect(() => {
     const load = () => listing().then((l) => { list = l; error = ''; ticker.set(l.now) }, (e: Error) => { error = e.message })
     load()
@@ -14,7 +16,7 @@
   const at = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   async function make() {
     making = true
-    try { location.hash = `#/tournament/${(await create(level)).id}` } catch (e) { problem = (e as Error).message; making = false }
+    try { location.hash = `#/tournament/${await create(level)}` } catch (e) { problem = (e as Error).message; making = false }
   }
 </script>
 

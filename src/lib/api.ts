@@ -1,6 +1,8 @@
 import { dateOf, dayOf, standIn, type Today } from './daily'
 import { puzzleFor, type Puzzle } from './puzzles'
+import { loadSolver } from './solver'
 import { boardsFor, pick, shuffled, type Level, type Position, type Rnd } from './sudoku'
+import { listing } from './tournament.svelte'
 
 interface PackManifest {
   generatedAt: string
@@ -66,12 +68,15 @@ function someFile(name: string, count: number, shard: number) {
   return chosen.get(name)!
 }
 
-/** Fetches a file of boards for every level, then for every pattern in order, so they open straight away */
+/** Fetches everything a player might open: the dailies, a file of boards for every level, the tournaments,
+    the solver for hints, then a file for every pattern in order */
 export async function warmUp(ids: number[]) {
+  void loadDays()
   const m = await loadManifest()
   if (!m?.shard) return
   const { shard, levelCounts, techCounts } = m
   await Promise.all((['easy', 'medium', 'hard'] as Level[]).map((l) => download(someFile(l, levelCounts[l], shard))))
+  await Promise.all([listing().catch(() => null), loadSolver().catch(() => null)])
   const queue = ids.filter((id) => techCounts[id])
   // Three at a time, which leaves room for whatever the player opens
   const worker = async () => { for (let id; (id = queue.shift()) !== undefined;) await download(someFile(`tech-${id}`, techCounts[id], shard)) }
@@ -121,15 +126,30 @@ export async function fetchPattern(ids: number[]): Promise<Position | null> {
   return pool.length ? shuffled(pick(pool)) : null
 }
 
-/** Today's three, going by the server's clock so a wrong one on the device doesn't matter */
+type Days = Record<string, Partial<Record<Level, Puzzle>>>
+let days: Promise<Days | null> | null = null
+/** How far the server's clock is ahead of this one */
+let ahead = 0
+function loadDays() {
+  days ??= fetch('/packs/dailies.json', { cache: 'no-store', signal: AbortSignal.timeout(6000) })
+    .then((r) => {
+      const at = Date.parse(r.headers.get('date') ?? '')
+      if (at) ahead = at - Date.now()
+      return r.ok ? (r.json() as Promise<Days>) : null
+    })
+    .catch(() => null)
+    .then((res) => { if (!res) days = null; return res })
+  return days
+}
+
+/** Today's three, going by the server's clock so a wrong one on the device doesn't matter.
+    The file covers weeks ahead, so it's only fetched once. */
 export async function fetchToday(): Promise<Today> {
-  let now = new Date(), found: Partial<Record<Level, Puzzle>> = {}
-  try {
-    const res = await fetch('/packs/dailies.json', { cache: 'no-store' })
-    now = new Date(res.headers.get('date') ?? Date.now())
-    if (res.ok) found = ((await res.json()) as Record<string, typeof found>)[dayOf(now)] ?? {}
-  } catch { /* stand-ins below */ }
-  const day = dayOf(now), one = (l: Level) => found[l] ?? standIn(day, l)
+  const today = () => dayOf(new Date(Date.now() + ahead))
+  let all = await loadDays()
+  if (all && !all[today()]) { days = null; all = await loadDays() }
+  const now = new Date(Date.now() + ahead), day = dayOf(now), found = all?.[day] ?? {}
+  const one = (l: Level) => found[l] ?? standIn(day, l)
   return { day, date: dateOf(now), puzzles: { easy: one('easy'), medium: one('medium'), hard: one('hard') } }
 }
 

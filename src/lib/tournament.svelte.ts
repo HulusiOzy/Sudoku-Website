@@ -21,8 +21,27 @@ async function call<T>(path: string, body?: object): Promise<T> {
   if (!res.ok) throw new Error((data as { error?: string }).error ?? OFFLINE)
   return data as T
 }
-export const listing = () => call<Listing>('')
-export const create = (level: string) => call<{ id: string }>('', { level })
+let last: { list: Listing; at: number } | null = null
+export async function listing() {
+  const list = await call<Listing>('')
+  last = { list, at: Date.now() }
+  return list
+}
+/** The last list we were sent, to show while a new one is on its way. Null once anything in it has moved on. */
+export function lastListing(): Listing | null {
+  if (!last) return null
+  const { list, at } = last, now = list.now + Date.now() - at
+  return now < list.next && list.hourly.every((h) => h.state !== 'open' || now < (h.starts ?? 0)) ? { ...list, now } : null
+}
+
+interface Joined { token: string; room?: Room }
+/** Tournaments just made here. The server seats you in the same reply, so the lobby can open at once. */
+const made = new Map<string, Joined>()
+export async function create(level: string) {
+  const { id, token, room } = await call<{ id: string } & Partial<Joined>>('', { level, join: true })
+  if (token) made.set(id, { token, room })
+  return id
+}
 
 /* The seat is remembered for this tab only, so a refresh keeps it and a second tab is a second person. */
 const remember = (id: string, token: string) => { try { sessionStorage.setItem(`seat-${id}`, token) } catch { /* fine without */ } }
@@ -50,20 +69,30 @@ export class Seat {
   private sending = false
   private latest = ''
 
-  constructor(readonly id: string) { this.join() }
+  constructor(readonly id: string) {
+    const mine = made.get(id)
+    made.delete(id)
+    if (mine) this.sit(mine)
+    else this.join()
+  }
+
+  private sit({ token, room }: Joined) {
+    this.token = token
+    remember(this.id, token)
+    if (this.closed) return
+    if (room) this.update(room)
+    this.listen()
+  }
+  private update(room: Room) { this.room = room; this.lost = false; this.clock.set(room.now) }
 
   private async join() {
     try {
-      const { token } = await call<{ token: string }>(`/${this.id}/join`, { token: remembered(this.id) })
-      this.token = token
-      remember(this.id, token)
-      if (this.closed) return
-      this.listen()
+      this.sit(await call<Joined>(`/${this.id}/join`, { token: remembered(this.id) }))
     } catch (e) { this.error = (e as Error).message }
   }
   private listen() {
     const es = (this.events = new EventSource(`/api/tournaments/${this.id}/events?token=${this.token}`))
-    es.onmessage = (e) => { this.room = JSON.parse(e.data) as Room; this.lost = false; this.clock.set(this.room.now) }
+    es.onmessage = (e) => this.update(JSON.parse(e.data) as Room)
     es.onerror = () => {
       this.lost = true
       if (es.readyState !== EventSource.CLOSED || this.closed) return // It reconnects by itself

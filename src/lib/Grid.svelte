@@ -33,7 +33,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div onkeydown={(e) => fill.key(e)}>
   <div class="hold">
-  <div class="board" bind:this={board}>
+  <div class={['board', { fade: all }]} bind:this={board}>
     {#each CELLS as i}
       <button data-i={i} class={[tone(i), { given: fill.givens[i], lit: fill.sel === i, wrong: wrong(i) }]} aria-label={fill.label(i) + (wrong(i) ? ', wrong' : '')}
         onclick={(e) => { e.currentTarget.focus(); fill.sel = i }}>
@@ -66,7 +66,8 @@
 <style>
   .hold { position: relative; }
   /* Everything: the cells that matter in the same colours as the lessons, the rest faded back */
-  .board > button { transition: background-color 0.25s, color 0.25s; }
+  /* Only for hints, so picking a cell and typing stay instant */
+  .board.fade > button { transition: background-color 0.25s, color 0.25s; }
   .board > .h-rest { color: #a9b4c4; }
   .board > .h-rest.given { color: #a3a3a3; }
   .board > .h-rest :global(.small) { opacity: 0.35; }
@@ -82,5 +83,5 @@
   .h-key { color: var(--ink); }
   .h-out { color: var(--red); }
   .h-out::after { content: ''; position: absolute; width: 1.1em; border-top: 2px solid var(--red); transform: rotate(-35deg); }
-  @media (prefers-reduced-motion: reduce) { .board > button { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .board.fade > button { transition: none; } }
 </style>

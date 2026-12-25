@@ -79,6 +79,7 @@ type body struct {
 	Level string `json:"level"`
 	Token string `json:"token"`
 	Grid  string `json:"grid"`
+	Join  bool   `json:"join"`
 }
 
 func clientIP(r *http.Request) string {
@@ -138,7 +139,13 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, b body) {
 	}
 	room := &Room{id: newID(8), level: b.Level, custom: true, state: "open", limit: time.Hour, touched: time.Now(), ip: ip, subs: map[chan struct{}]bool{}}
 	s.rooms[room.id] = room
-	reply(w, 200, map[string]string{"id": room.id})
+	if !b.Join { // Pages from before this was added join separately
+		reply(w, 200, map[string]string{"id": room.id})
+		return
+	}
+	now := time.Now()
+	p := room.add(now)
+	reply(w, 200, map[string]any{"id": room.id, "token": p.token, "room": room.view(p, now)})
 }
 
 func (s *Server) join(w http.ResponseWriter, r *http.Request, b body) {
@@ -149,15 +156,17 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, b body) {
 	case room == nil:
 		fail(w, 404, "This tournament has finished, or the link is wrong.")
 	case room.find(b.Token) != nil:
-		p := room.find(b.Token)
-		p.seen, p.left = time.Now(), false
-		reply(w, 200, map[string]string{"token": p.token})
+		p, now := room.find(b.Token), time.Now()
+		p.seen, p.left = now, false
+		reply(w, 200, map[string]any{"token": p.token, "room": room.view(p, now)})
 	case room.state != "open":
 		fail(w, 409, "This tournament has already started.")
 	case len(room.players) >= seats:
 		fail(w, 409, "This tournament is full.")
 	default:
-		reply(w, 200, map[string]string{"token": room.add(time.Now()).token})
+		now := time.Now()
+		p := room.add(now)
+		reply(w, 200, map[string]any{"token": p.token, "room": room.view(p, now)})
 	}
 }
 
