@@ -163,3 +163,22 @@ func TestCreateSeatsYou(t *testing.T) {
 		}
 	}
 }
+
+func TestListShowsShapeNotNumbers(t *testing.T) {
+	s, now := setup(t)
+	s.tick(now)
+	r := s.rooms[s.hourlyID("easy", now)]
+	if r.game.Puzzle == "" || len(r.shape()) != 81 || strings.Trim(r.shape(), "x.") != "" {
+		t.Fatalf("bad shape %q", r.shape())
+	}
+	p := r.add(now)
+	p.conns = 1
+	if v := r.view(p, now); v.Puzzle != "" {
+		t.Fatal("puzzle sent before the start")
+	}
+	before := r.game
+	s.tick(now.Add(s.open))
+	if r.state != "racing" || r.game != before {
+		t.Fatal("the board changed at the start")
+	}
+}

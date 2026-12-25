@@ -5,7 +5,11 @@ export interface Room {
   id: string; level: Level; custom: boolean; state: 'open' | 'racing' | 'over'
   now: number; starts?: number; ends?: number; cells?: number; puzzle?: string; players: Player[]
 }
-export interface Hourly { id?: string; level: Level; state: 'open' | 'racing' | 'over' | 'closed'; people: number; starts?: number }
+export interface Hourly {
+  id?: string; level: Level; state: 'open' | 'racing' | 'over' | 'closed'; people: number; starts?: number; ends?: number
+  /** Which cells start filled in, as x and dot. The numbers themselves stay secret until you're playing. */
+  board?: string; cells?: number; players?: Player[]
+}
 export interface Listing { now: number; next: number; seats: number; hourly: Hourly[] }
 
 const OFFLINE = 'Can’t reach the tournaments right now. Try again in a minute.'

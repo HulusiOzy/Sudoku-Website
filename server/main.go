@@ -52,6 +52,9 @@ func (s *Server) tick(now time.Time) {
 			id := s.hourlyID(l, slot)
 			if s.rooms[id] == nil {
 				s.rooms[id] = &Room{id: id, level: l, state: "open", starts: slot.Add(s.open), ends: slot.Add(s.hour), touched: now, subs: map[chan struct{}]bool{}}
+				if err := s.rooms[id].deal(s.packs); err != nil { // It tries again when it starts
+					logf("%s: %v", id, err)
+				}
 				roomOpened(s, s.rooms[id])
 			}
 		}
@@ -97,6 +100,11 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 		State  string `json:"state"`
 		People int    `json:"people"`
 		Starts int64  `json:"starts,omitempty"`
+		Ends   int64  `json:"ends,omitempty"`
+		// For the home page. Only which cells are filled in: the numbers would give the puzzle away.
+		Board   string       `json:"board,omitempty"`
+		Cells   int          `json:"cells,omitempty"`
+		Players []PlayerView `json:"players,omitempty"`
 	}
 	now := time.Now()
 	slot := now.Truncate(s.hour)
@@ -106,7 +114,7 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	for _, l := range levels {
 		it := item{Level: l, State: "closed"}
 		if r := s.rooms[s.hourlyID(l, slot)]; r != nil {
-			it = item{r.id, l, r.state, len(r.players), ms(r.starts)}
+			it = item{r.id, l, r.state, len(r.players), ms(r.starts), ms(r.ends), r.shape(), strings.Count(r.game.Puzzle, "."), r.view(nil, now).Players}
 		}
 		out = append(out, it)
 	}

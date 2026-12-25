@@ -98,6 +98,24 @@ func (r *Room) startIn(now time.Time, d time.Duration) {
 	}
 }
 
+// deal picks the puzzle, unless there is one already.
+func (r *Room) deal(packs string) (err error) {
+	if r.game.Puzzle == "" {
+		r.game, err = pickPuzzle(packs, r.level)
+	}
+	return err
+}
+
+// shape shows which cells start filled in, without saying with what.
+func (r *Room) shape() string {
+	return strings.Map(func(c rune) rune {
+		if c == '.' {
+			return c
+		}
+		return 'x'
+	}, r.game.Puzzle)
+}
+
 // tick moves the tournament along. It returns false once it can be forgotten.
 func (r *Room) tick(now time.Time, packs string) bool {
 	switch r.state {
@@ -118,14 +136,13 @@ func (r *Room) tick(now time.Time, packs string) bool {
 			r.changed()
 			return true
 		}
-		game, err := pickPuzzle(packs, r.level)
-		if err != nil { // Try again shortly instead of losing the lobby
+		if err := r.deal(packs); err != nil { // Try again shortly instead of losing the lobby
 			logf("%s: %v", r.id, err)
 			r.starts = now.Add(countdown)
 			r.changed()
 			return true
 		}
-		r.game, r.state = game, "racing"
+		r.state = "racing"
 		if r.ends.IsZero() {
 			r.ends = now.Add(r.limit)
 		}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fetchToday } from '../lib/api'
   import { nextAt, patternOfTheDay, progress, type Today } from '../lib/daily'
+  import Live from '../lib/Live.svelte'
   import Mini from '../lib/Mini.svelte'
   import { patterns, wording } from '../lib/patterns'
   import { LEVELS, clock } from '../lib/sudoku'
@@ -47,7 +48,7 @@
     </section>
   </main>
 
-  <aside>
+  <aside class="daily">
     <section class="box">
       <h2>Daily puzzles</h2>
       <div class="in">
@@ -66,12 +67,20 @@
       </div>
     </section>
   </aside>
+
+  <aside class="live"><Live /></aside>
 </div>
 
 <style>
-  .home { display: flex; flex-wrap: wrap; gap: 32px 72px; align-items: flex-start; max-width: 1040px; margin: 12px auto 0; }
-  main { flex: 1 1 420px; min-width: 0; }
-  aside { flex: 0 1 340px; min-width: min(100%, 300px); display: grid; gap: 20px; }
+  /* Phones get one column, with the dailies and then the live matches underneath. Wider ones put those on the
+     right, and with room to spare the live matches move to the left. */
+  .home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px 56px; align-items: start; max-width: 1040px; margin: 12px auto 0; }
+  aside { min-width: 0; }
+  @media (min-width: 800px) {
+    .home { grid-template: 'main daily' auto 'main live' 1fr / minmax(0, 1fr) 320px; gap: 24px 56px; }
+    main { grid-area: main; } .daily { grid-area: daily; } .live { grid-area: live; }
+  }
+  @media (min-width: 1240px) { .home { grid-template: 'live main daily' auto / 280px minmax(0, 1fr) 320px; max-width: 1280px; } }
   h1 { font-size: 30px; line-height: 38px; }
   .first { margin: 6px 0 22px; max-width: 520px; }
   .places { margin: 0 0 28px; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
@@ -82,11 +91,10 @@
   .box { border: 1px solid var(--rule); }
   .box h2 { padding: 6px 14px; background: var(--sand); border-bottom: 1px solid var(--rule); font-size: 14px; line-height: 22px; }
   .in { padding: 14px; }
-  aside ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-  aside li a { display: block; text-decoration: none; }
-  aside li strong { display: block; margin-top: 6px; text-decoration: underline; }
-  aside li small { display: block; font-size: 12px; line-height: 17px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .daily ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .daily li a { display: block; text-decoration: none; }
+  .daily li strong { display: block; margin-top: 6px; text-decoration: underline; }
+  .daily li small { display: block; font-size: 12px; line-height: 17px; color: var(--soft); font-variant-numeric: tabular-nums; }
   .date { margin-bottom: 10px; font-size: 13px; line-height: 20px; }
   .foot { margin-top: 12px; font-size: 13px; line-height: 20px; color: var(--soft); }
-  @media (max-width: 480px) { aside { flex-basis: 100%; } }
 </style>
