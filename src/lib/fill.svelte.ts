@@ -46,6 +46,11 @@ export class Fill {
     if (this.locked || this.start[i] || !(this.v[i] || this.n[i])) return
     this.keep(); this.v[i] = 0; this.n[i] = 0
   }
+  /** Back to the numbers it started with. Undo brings everything back. */
+  reset() {
+    if (this.locked || !(this.mine || this.n.some(Boolean))) return
+    this.keep(); this.v = [...this.start]; this.n = Array(81).fill(0)
+  }
   undo() {
     const p = this.past[this.past.length - 1]
     if (this.locked) return true

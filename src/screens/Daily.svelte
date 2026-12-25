@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { fetchToday } from '../lib/api'
   import { load, nextAt, progress, save, type Today } from '../lib/daily'
   import { Fill } from '../lib/fill.svelte'
   import Grid from '../lib/Grid.svelte'
+  import { Hint } from '../lib/hint.svelte'
+  import HintPanel from '../lib/HintPanel.svelte'
   import Header from '../lib/Header.svelte'
   import Notes from '../lib/Notes.svelte'
   import { LEVELS, clock, levelName, type Level } from '../lib/sudoku'
@@ -23,6 +26,9 @@
   })
   const solution = $derived(today?.puzzles[level].solution ?? '')
   const done = $derived(!!fill && fill.text === solution)
+  const hint = $derived(fill && !done ? new Hint(fill, solution) : undefined)
+  // Filling something in puts the hint away
+  $effect(() => { void fill?.text; untrack(() => hint)?.close() })
   $effect(() => {
     if (!fill) return
     fill.locked = done
@@ -46,7 +52,7 @@
       <nav aria-label="Today’s puzzles">
         {#each all as l}<a href="#/daily/{l.id}" aria-current={l.id === level ? 'page' : undefined}>{l.name}<span>{l.solved ? clock(l.secs) : l.mine && l.id !== level ? 'started' : ''}</span></a>{/each}
       </nav>
-      <Grid {fill} {solution} quiet />
+      <Grid {fill} {solution} {hint} />
     </main>
     <aside class="words">
       <div class="head"><h2>{today.date}, {levelName(level).toLowerCase()}</h2><span>{clock(secs)}</span></div>
@@ -56,6 +62,7 @@
         {:else if fill.full}Every cell is full, but something’s wrong.
         {:else}There are three each day, the same for everyone. New ones at {nextAt()}.{/if}
       </p>
+      {#if hint}<HintPanel {hint} />{/if}
       <Notes height={311} />
     </aside>
   </div>

@@ -2,6 +2,9 @@
     Patterns without a finder here fall back to what the generator says they rule out. */
 import { CELLS, DIGITS, PEERS, UNITS, bit, boxOf, candidates, colOf, digitsOf, parse, rowOf, sees, type Position } from './sudoku'
 
+import { explain } from './explain'
+import type { Picture } from './picture'
+
 /** A small number in a cell, as "cell-number" */
 export type Mark = string
 export const mark = (i: number, d: number): Mark => `${i}-${d}`
@@ -16,6 +19,10 @@ export interface Found {
   put?: Mark
   text: string[]
   hint: string
+  /** How to draw it, for the harder patterns */
+  pic?: Picture
+  /** The extra cells that spoil a finned pattern */
+  fins?: number[]
 }
 
 const BOX = ['top left', 'top middle', 'top right', 'middle left', 'centre', 'middle right', 'bottom left', 'bottom middle', 'bottom right']
@@ -203,7 +210,7 @@ function finnedJellyfish(c: number[]): Found[] {
             if (!out.length) continue
             found.push({
               shape: base.flatMap((l) => places[l].map((x) => mark(at(l, x), d))), out,
-              hint: `Look for a Finned Jellyfish of ${d}s.`,
+              hint: `Look for a Finned Jellyfish of ${d}s.`, fins: fc,
               text: [`Finned Jellyfish on ${d}s in ${a}s ${list(base.map((l) => l + 1))} and ${b}s ${list(cov.map((x) => x + 1))}, with ${fc.length === 1 ? 'a fin' : 'fins'} in ${unitName(18 + boxOf(fc[0]))}.`,
                 `Either the Jellyfish works or a fin holds the ${d}, so ${gone(out)}.`],
             })
@@ -220,7 +227,7 @@ function finnedJellyfish(c: number[]): Found[] {
         if (!out.length) continue
         found.push({
           shape: base.flatMap((l) => places[l].map((x) => mark(at(l, x), d))), out,
-          hint: `Look for a Finned Jellyfish of ${d}s.`,
+          hint: `Look for a Finned Jellyfish of ${d}s.`, fins: finCells,
           text: [`Finned Jellyfish on ${d}s in ${a}s ${list(base.map((l) => l + 1))} and ${b}s ${list(cover.map((x) => x + 1))}, with ${finCells.length === 1 ? 'a fin' : 'fins'} in ${unitName(18 + boxOf(finCells[0]))}.`,
             `Either the Jellyfish works or a fin holds the ${d}, so ${gone(out)}.`],
         })
@@ -297,6 +304,14 @@ export function answers(p: Position): Found[] {
     shape: [], out, text: [],
     hint: out.length === 1 ? `There’s one small number to cross out, and it’s ${an(ds[0])}.` : `There are ${out.length} small numbers to cross out${ds.length === 1 ? `, ${out.length === 2 ? 'both' : 'all'} ${ds[0]}s` : `: ${list(ds.map((d) => `${d}s`))}`}.`,
   } : null
+  // The harder ones have no finder here, so work back from what the generator says goes
+  if (!all.length && fallback) {
+    const e = explain(p.id, p.before, parse(p.position), out)
+    if (e) {
+      const more = out.length - e.out.length
+      all.push({ shape: e.shape, out: e.out, text: more && !e.pic.trial ? [...e.pic.text, `${more === 1 ? 'One more goes' : `${more} more go`} in the same sort of way.`] : e.pic.text, hint: fallback.hint, pic: e.pic })
+    }
+  }
   if (all.length) {
     // Keep the generator's exact elimination as an accepted answer if no finder matched it directly.
     if (fallback && near(all[0]) < 2) all.push(fallback)

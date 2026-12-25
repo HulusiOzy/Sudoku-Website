@@ -6,8 +6,8 @@ export interface Pattern {
   /** Technique ids in the generator (tech_name in solver.blood) */
   ids: number[]
   what: string
-  how: string[]
-  note?: string
+  /** What’s different from the picture lesson on boards with this technique id */
+  kinds?: Record<number, string>
   /** Slugs of related patterns */
   see?: string[]
 }
@@ -17,358 +17,203 @@ export const groups: Group[] = [
   { name: 'Every puzzle', title: 'Patterns in every puzzle', items: [
     {
       slug: 'naked-single', name: 'Naked single', cue: 'One number left in a cell', ids: [0],
-      what: 'A cell where only one number still fits. Every cell needs a number, so the last one left must be it.',
-      how: [
-        'Pick a cell with plenty of filled neighbours.',
-        'Rule out every number already in its row, column and box.',
-        'If one number is left, that’s your answer.',
-      ],
+      what: 'A cell where only one number still fits.',
     },
     {
       slug: 'hidden-single', name: 'Hidden single', cue: 'One place left for a number', ids: [1],
-      what: 'A number with only one place left to go. Every row, column and box needs each number exactly once.',
-      how: [
-        'Pick a number and a box.',
-        'See which empty cells are blocked by the same number in their row or column.',
-        'If one cell is left, the number goes there.',
-      ],
+      what: 'A number with only one place left in a row, column or box.',
     },
   ] },
   { name: 'Most puzzles', title: 'Patterns in most puzzles', items: [
     {
       slug: 'pointing-pair', name: 'Pointing pair', cue: 'Locked to a line', ids: [2],
-      what: 'A number stuck on one line of a box. The box has to use the number somewhere on that line, and a line only gets one.',
-      how: [
-        'Pick a box and a number.',
-        'Check whether all its places in that box sit on one row or column.',
-        'Cross that number out along the rest of the line, outside the box.',
-      ],
+      what: 'A number whose only places in a box are all on one row or column.',
     },
     {
       slug: 'box-and-line', name: 'Box and line', cue: 'Locked to a box', ids: [3],
-      what: 'A number stuck in one box of a line. The line has to use the number inside that box, and a box only gets one.',
-      how: [
-        'Pick a row or column and a number.',
-        'Check whether every place left for it is inside one box.',
-        'Cross it out from the rest of that box.',
-      ],
+      what: 'A number whose only places on a row or column are all in one box.',
     },
     {
       slug: 'naked-pair', name: 'Naked pair', cue: 'Two cells, two numbers', ids: [4],
-      what: 'Two cells that share the same two numbers. Those two cells use up both numbers, whichever way round they go.',
-      how: [
-        'Find two cells in one row, column or box with the same two small numbers and nothing else.',
-        'Cross both numbers out of every other cell there.',
-      ],
+      what: 'Two cells in one row, column or box with the same two small numbers and nothing else.',
       see: ['naked-triple', 'naked-quad'],
     },
     {
       slug: 'hidden-pair', name: 'Hidden pair', cue: 'Two numbers, two cells', ids: [5],
-      what: 'Two numbers that only fit in the same two cells. Two numbers need two cells, so there’s no room for anything else.',
-      how: [
-        'Find two numbers that only fit in the same two cells of a row, column or box.',
-        'Cross every other small number out of those two cells.',
-      ],
+      what: 'Two numbers that can only go in the same two cells of a row, column or box.',
       see: ['hidden-triple', 'hidden-quad'],
     },
     {
       slug: 'naked-triple', name: 'Naked triple', cue: 'Three cells, three numbers', ids: [6],
-      what: 'Three cells with only three numbers between them. Three cells and three numbers: the cells use them all up.',
-      how: [
-        'Find three cells in one row, column or box that use just three different small numbers in total.',
-        'Not every cell needs all three.',
-        'Cross those numbers out of the other cells there.',
-      ],
+      what: 'Three cells in one row, column or box with only three different small numbers between them.',
     },
     {
       slug: 'hidden-triple', name: 'Hidden triple', cue: 'Three numbers, three cells', ids: [7],
-      what: 'Three numbers that only fit in the same three cells. Three numbers need three cells, so nothing else fits in them.',
-      how: [
-        'Find three numbers that only fit in the same three cells of a row, column or box.',
-        'Cross every other small number out of those cells.',
-      ],
+      what: 'Three numbers that can only go in the same three cells of a row, column or box.',
     },
     {
       slug: 'naked-quad', name: 'Naked quad', cue: 'Four cells, four numbers', ids: [8],
-      what: 'Four cells with only four numbers between them. Four cells and four numbers: the cells use them all up.',
-      how: [
-        'Find four cells in one row, column or box that use just four different small numbers in total.',
-        'Cross those numbers out of the other cells there.',
-      ],
+      what: 'Four cells in one row, column or box with only four different small numbers between them.',
     },
     {
       slug: 'hidden-quad', name: 'Hidden quad', cue: 'Four numbers, four cells', ids: [9],
-      what: 'Four numbers that only fit in the same four cells. Four numbers need four cells, so nothing else fits in them.',
-      how: [
-        'Find four numbers that only fit in the same four cells of a row, column or box.',
-        'Cross every other small number out of those cells.',
-      ],
+      what: 'Four numbers that can only go in the same four cells of a row, column or box.',
     },
   ] },
   { name: 'Hard puzzles', title: 'Patterns in hard puzzles', items: [
     {
       slug: 'x-wing', name: 'X-Wing', cue: 'Two rows, two columns (or Skyscraper / Kite)', ids: [18],
-      what: 'One number locked to two places in each of two lines. In a classic X-Wing they form a rectangle; Skyscrapers and 2-String Kites link them through one shared line or box.',
-      how: [
-        'Pick a number and find two lines where it has only two places left.',
-        'Classic X-Wing: if they line up in the same two cross-lines, cross it out of the rest of both cross-lines.',
-        'Skyscraper / 2-String Kite: if only one end shares a line or box, cross it out of any cell seeing both far ends.',
-      ],
-      note: 'Swap rows and columns and it works the same way.',
+      what: 'One number that has just two places in each of two lines, where those places line up.',
       see: ['swordfish', 'jellyfish'],
     },
     {
       slug: 'y-wing', name: 'Y-Wing', cue: 'A hinge and two wings', ids: [11],
-      what: 'A hinge cell with two wings that share a number. Whichever number the hinge takes, one of the wings is left with the shared one.',
-      how: [
-        'Find a cell with two small numbers, say 1 and 2. That’s the hinge.',
-        'Find two cells it sees: one with 1 and 3, one with 2 and 3.',
-        'Cross 3 out of every cell that sees both wings.',
-      ],
+      what: 'Three cells with two small numbers each: a hinge with 1 and 2, and two wings with 1 3 and 2 3.',
       see: ['xyz-wing', 'w-wing'],
     },
     {
       slug: 'swordfish', name: 'Swordfish', cue: 'Three rows, three columns', ids: [20],
-      what: 'One number, three rows, the same three columns. The three rows use up all three columns between them, or the other way round.',
-      how: [
-        'Pick a number.',
-        'Find three rows where all its places fall in the same three columns. Two or three places per row is fine.',
-        'Cross it out of the rest of those columns.',
-      ],
-      note: 'Swap rows and columns and it works the same way.',
+      what: 'One number whose places in three rows are all in the same three columns.',
       see: ['x-wing', 'jellyfish'],
     },
     {
       slug: 'xyz-wing', name: 'XYZ-Wing', cue: 'Three cells, one hinge', ids: [13],
-      what: 'A Y-Wing where the hinge holds the shared number too. Whatever the hinge turns out to be, one of the three cells has that number.',
-      how: [
-        'Find a hinge cell with three small numbers, say 1, 2 and 3.',
-        'Find two cells it sees: one with 1 and 3, one with 2 and 3.',
-        'Cross 3 out of every cell that sees all three.',
-      ],
+      what: 'A Y-Wing whose hinge has the shared number too: a hinge with 1 2 3, and wings with 1 3 and 2 3.',
     },
     {
       slug: 'w-wing', name: 'W-Wing', cue: 'Two matching pairs, linked', ids: [12],
-      what: 'Two cells with the same two numbers left, linked by a line where one of those numbers has only two places. So at least one of the cells has to be the other number.',
-      how: [
-        'Find two cells with the same two small numbers, say 1 and 2, that don’t see each other.',
-        'Find a line or box where 1 has only two places left, one seen by each of your cells.',
-        'Cross 2 out of every cell that sees both of your cells.',
-      ],
+      what: 'Two cells with the same two small numbers, say 1 and 2, linked by a line or box where 1 has just two places.',
     },
     {
       slug: 'simple-colouring', name: 'Simple colouring', cue: 'One number, two colours', ids: [22],
-      what: 'Colour one number’s places in two colours and look for a clash. One colour is right everywhere and the other is wrong everywhere.',
-      how: [
-        'Pick a number and find every line or box where it has just two places left.',
-        'Join those pairs into a chain and colour them alternately.',
-        'If a cell outside the chain sees both colours, cross the number out there. If two cells of one colour see each other, that whole colour is wrong.',
-      ],
+      what: 'A chain of places for one number, coloured in two colours so that one colour is all right and the other is all wrong.',
       see: ['3d-medusa', 'x-cycles'],
     },
     {
       slug: 'rectangle-elimination', name: 'Rectangle elimination', cue: 'A cross and a pair', ids: [19],
-      what: 'A number in a cross shape, linked to a pair across the board. Either the box uses that line, or it pushes the pair to its far end. Both rule the cell out.',
-      how: [
-        'Pick a number and a box where all its places sit on one row and one column.',
-        'Find a line elsewhere with only two places for it, where one is lined up with the cross.',
-        'Cross the number out where the far end of the pair meets the cross’s other line.',
-      ],
+      what: 'One number, and a cell that would leave a whole box without it.',
     },
     {
       slug: 'chute-remote-pair', name: 'Chute remote pair', cue: 'Two pairs, one band', ids: [10],
-      what: 'Two matching pairs, with a number missing next door. The missing number has to sit on one of the pairs’ rows, which forces that pair to be the other number.',
-      how: [
-        'Take three boxes side by side. Find two cells with the same two small numbers, in different boxes and different rows.',
-        'In the third box, look at the three cells on the remaining row.',
-        'If one of your two numbers is missing there, cross the other one out of every cell that sees both pairs. It works for stacked boxes too.',
-      ],
+      what: 'Two cells with the same two small numbers, say 1 and 2, in a row of three boxes, and a third box that’s missing one of them in the right spot.',
     },
   ] },
   { name: 'Rare', title: 'Rare patterns', items: [
     {
       slug: 'jellyfish', name: 'Jellyfish', cue: 'Four rows, four columns', ids: [21],
-      what: 'One number, four rows, the same four columns. The four rows use up all four columns between them, or the other way round.',
-      how: [
-        'Pick a number.',
-        'Find four rows where all its places fall in the same four columns. Two, three or four places per row is fine.',
-        'Cross it out of the rest of those columns.',
-      ],
-      note: 'Swap rows and columns and it works the same way. Some boards use a finned Jellyfish, where one line spills into an extra box and only cells seeing the fin are ruled out.',
+      what: 'One number whose places in four rows are all in the same four columns.',
       see: ['x-wing', 'swordfish'],
     },
     {
       slug: 'wxyz-wing', name: 'WXYZ-Wing', cue: 'Four cells, four numbers', ids: [14],
-      what: 'Four cells and four numbers, bent around a corner. Without that number, three numbers would have to fill four cells without repeating.',
-      how: [
-        'Find four cells, spread over one box and one line, with four different small numbers between them.',
-        'Check that only one of those numbers has places that don’t all see each other.',
-        'Cross that number out of every cell that sees all its places in the group.',
-      ],
+      what: 'Four cells with four small numbers between them, where only one number’s places don’t all see each other.',
+      kinds: {
+        14: 'Yours might be mixed up differently, or have a 4 in the yellow cell too. The trick is the same: four cells, four numbers, and one number that always ends up somewhere in them.',
+      },
     },
     {
       slug: 'xy-chain', name: 'XY-Chain', cue: 'Two-number cells in a chain', ids: [23],
-      what: 'A chain of two-number cells whose ends match. If the first cell isn’t that number, the chain forces the last one to be.',
-      how: [
-        'Start at a cell with two small numbers. Step to another two-number cell it sees that shares one of them.',
-        'Keep going, always leaving by the other number.',
-        'If both ends are left with the same number, cross it out of every cell that sees both ends.',
-      ],
+      what: 'A chain of cells with two small numbers each, where both ends have the same number to spare.',
     },
     {
       slug: 'x-cycles', name: 'X-Cycles', cue: 'A loop on one number', ids: [25, 26, 28],
-      what: 'A loop on one number, stepping between its possible places. The number has to sit at one end of every step.',
-      how: [
-        'Pick a number and join its places into a loop.',
-        'Alternate between lines or boxes where it has only two places and ones where it has more. Cells that share a box and a line can count as one place.',
-        'If the loop closes neatly, cross the number out of the rest of every line that had more.',
-        'If two “only two places” steps meet in a cell, the number goes there. If two of the others meet, it can’t.',
-      ],
+      what: 'A loop on one number whose places go right, wrong, right, wrong all the way round.',
+      kinds: {
+        26: 'This board’s circle has one odd spot in it. Say it’s the number, or say it isn’t, and go round. One of those won’t work.',
+        28: 'On this board, two or three cells in a line inside one box can count as one spot.',
+      },
     },
     {
       slug: '3d-medusa', name: '3D Medusa', cue: 'Many numbers, two colours', ids: [24],
-      what: 'Simple colouring across several numbers at once. One of the two colours is right everywhere it appears.',
-      how: [
-        'Start as in simple colouring.',
-        'Also join the two small numbers inside any cell that has only two.',
-        'Colour the whole web alternately, then look for a clash.',
-      ],
+      what: 'Simple colouring with several numbers at once. One of the two colours is right everywhere.',
     },
     {
       slug: 'als-xz', name: 'ALS-XZ', cue: 'Two almost locked sets', ids: [15, 38],
-      what: 'Two nearly full groups that lean on each other. Only one group can keep the first number. The other then locks and has to use the second.',
-      how: [
-        'Find a group of cells in one line or box with one more small number than it has cells. Then find a second group like it.',
-        'Look for a number they share whose places in one group all see its places in the other.',
-        'Cross out any other number they share, from cells that see all its places in both groups.',
-      ],
+      what: 'Two groups of cells that each have one small number too many, and share a number only one of them can have.',
+      kinds: {
+        38: 'The teams on this board are bigger, or there are three of them.',
+      },
     },
     {
       slug: 'fireworks', name: 'Fireworks', cue: 'A corner and two arms', ids: [16],
-      what: 'Three numbers held by a corner and two arms. Each of the three numbers has to use one of those three cells.',
-      how: [
-        'Pick a cell and look along its row and column, outside its box.',
-        'Find three numbers that have only the same one place left along each arm.',
-        'Cross everything else out of the corner and the two arm cells.',
-      ],
+      what: 'Three numbers that each need one of the same three cells: a corner, one cell along its row and one down its column.',
     },
     {
       slug: 'twinned-xy-chains', name: 'Twinned XY-Chains', cue: 'Six cells, six numbers', ids: [17],
-      what: 'Six cells in a rectangle that share six numbers. Six cells and six numbers: every one gets used inside the rectangle.',
-      how: [
-        'Find two rows and three columns whose six crossing cells hold just six different small numbers.',
-        'Check that each number is tied to one row or column of the six.',
-        'Cross it out of the rest of that row or column.',
-      ],
+      what: 'Six cells where two rows cross three columns, with only six small numbers between them.',
     },
     {
       slug: 'inference-chains', name: 'Inference chains', cue: 'If not this, then that', ids: [29, 30, 31, 32, 33],
-      what: 'A chain of “if not this, then that” across any numbers. Either the start is right or the end is, so anything that clashes with both can go.',
-      how: [
-        'Start with a small number and suppose it’s wrong.',
-        'Follow what that forces, step by step, until something must be right.',
-        'Cross out anything that clashes with both the start and the end.',
-      ],
+      what: 'A chain of “if this is wrong, that’s right” that proves one of its two ends is right.',
+      kinds: {
+        30: 'On this board, two or three cells in a line inside one box can count as one domino.',
+        31: 'On this board, one domino is a little team of cells. Take away one of its numbers and it has to use all the others.',
+        32: 'On this board, one domino is four cells in a rectangle with the same two numbers. If that’s all they had, you could swap them and the puzzle would have two answers. So one of the extra numbers must be right.',
+        33: 'On this board, one domino is a whole small pattern. If one part of it is wrong, another part has to be right.',
+      },
     },
     {
       slug: 'sk-loop', name: 'SK Loop', cue: 'A ring of sixteen cells', ids: [27],
-      what: 'Sixteen cells around four boxes, locked in a ring. The ring has exactly as many numbers as cells, so every link is used.',
-      how: [
-        'Find four boxes in a rectangle with filled cells in matching spots.',
-        'Look at the cells beside and above each filled cell. All eight pairs have to link up through shared numbers.',
-        'Cross each shared number out of the rest of the line or box it links.',
-      ],
+      what: 'A ring of eight pairs of cells around four boxes, with just enough numbers to fill it.',
     },
     {
       slug: 'finned-x-wing', name: 'Finned X-Wing', cue: 'An X-Wing with an extra corner', ids: [39],
-      what: 'An X-Wing with one or two extra places in one corner box. Either the X-Wing works as usual or the extra places hold the number, so anything that sees both can go.',
-      how: [
-        'Look for an X-Wing where one line has one or two extra places inside a single box.',
-        'Cross the number out of cells in that same box along the X-Wing’s other line.',
-      ],
+      what: 'An X-Wing with one or two extra places, all in the same box as one corner.',
+      kinds: {
+        39: 'Sometimes the corner next to the extra one is missing. It still works.',
+      },
       see: ['x-wing', 'finned-swordfish'],
     },
     {
       slug: 'finned-swordfish', name: 'Finned Swordfish', cue: 'A Swordfish with an extra corner', ids: [40],
-      what: 'A Swordfish with extra places tucked inside one box. Either the Swordfish or those extra places hold the number.',
-      how: [
-        'Look for a Swordfish where one base line spills into one box on the side.',
-        'Cross the number out of the Swordfish’s cover lines inside that box.',
-      ],
+      what: 'A Swordfish with extra places, all in one box next to a corner.',
+      kinds: {
+        40: 'Sometimes the corner next to the extra one is missing. It still works.',
+      },
       see: ['swordfish', 'franken-swordfish'],
     },
     {
       slug: 'franken-swordfish', name: 'Franken Swordfish', cue: 'Rows, columns and boxes mixed', ids: [41],
-      what: 'A Swordfish that mixes boxes in with its rows or columns. Three separate groups still have to use up three covering groups.',
-      how: [
-        'Pick a number and find three non-overlapping rows and boxes whose places all lie inside three columns and boxes.',
-        'Cross the number out of the rest of those covering groups.',
-      ],
+      what: 'A Swordfish where boxes can stand in for rows or columns.',
       see: ['swordfish', 'finned-swordfish'],
     },
     {
       slug: 'pattern-overlay', name: 'Pattern overlay', cue: 'Every way one number can fit', ids: [42],
-      what: 'Test every valid way to place all nine copies of one number on the board. Any cell that never gets used can’t hold it.',
-      how: [
-        'Pick a number with few places left across the rows.',
-        'Trace every complete way nine of it can sit without clashing.',
-        'Cross it out of any cell that shows up in none of them.',
-      ],
+      what: 'Every way to place all nine copies of one number, compared with each other.',
     },
     {
       slug: 'death-blossom', name: 'Death blossom', cue: 'A stem and its locked petals', ids: [47],
-      what: 'One stem cell linked to an almost locked group for each of its numbers. Whichever number the stem takes, its matching group locks onto the shared target.',
-      how: [
-        'Find a stem cell with two or three small numbers.',
-        'For each number, find an almost locked group whose places for that number all see the stem.',
-        'If every group shares another number, cross it out of cells that see all its places across the groups.',
-      ],
+      what: 'A stem cell, and for each of its small numbers a group that has one number too many.',
       see: ['als-xz'],
     },
     {
       slug: 'aligned-pair-exclusion', name: 'Aligned pair exclusion', cue: 'Two cells in one line, checked together', ids: [43],
-      what: 'Two cells in the same line or box whose allowed combinations all clash with nearby almost locked sets. Any number that appears in no valid pair can go.',
-      how: [
-        'Pick two empty cells that share a line or box.',
-        'Check every valid pair of numbers they could hold without clashing with nearby two- or three-number cells.',
-        'If one number never survives in a cell across any valid pair, cross it out there.',
-      ],
+      what: 'Two cells, and a list of every pair of numbers they could hold together.',
     },
     {
       slug: 'sue-de-coq', name: 'Sue-de-Coq', cue: 'A box-line intersection split two ways', ids: [46],
-      what: 'Two or three cells where a box meets a line, split between a helper cell in the box and one in the line so every number is spoken for.',
-      how: [
-        'Find two or three cells in one box-line intersection with extra numbers.',
-        'Match those numbers against a cell in the rest of that box and a cell in the rest of that line.',
-        'Cross the box’s numbers out of the rest of the box, and the line’s numbers out of the rest of the line.',
-      ],
+      what: 'Two or three cells where a box and a line cross, plus a helper cell on the line and another in the box.',
     },
     {
       slug: 'exocet', name: 'Exocet', cue: 'Two base cells mirroring two targets', ids: [44, 45],
-      what: 'Two base cells in one box whose numbers are forced into two matching target cells across the same band or stack.',
-      how: [
-        'Find two base cells in a mini-line holding three or four numbers.',
-        'Check that the cross-lines restrict those numbers so two target cells in the other two boxes must mirror the base.',
-        'Cross any non-base numbers out of the target cells.',
-      ],
+      what: 'Two base cells in one box whose two numbers must turn up again in two target cells, one in each box alongside.',
+      kinds: {
+        45: 'This board has two of these at once, sharing the same numbers.',
+      },
     },
     {
       slug: 'bowmans-bingo', name: 'Bowman’s Bingo', cue: 'Deep single-step contradiction', ids: [48],
-      what: 'Follow one candidate through singles until the board hits a dead end. Anything that forces a contradiction can’t be right.',
-      how: [
-        'Pick a small number and suppose it’s right.',
-        'Chase every single it forces across the board.',
-        'If a cell ends up with no candidates left or two copies clash in a unit, cross out the starting number.',
-      ],
+      what: 'The last resort: suppose a small number is right, and keep solving until something breaks.',
     },
     {
       slug: 'forcing-chains', name: 'Forcing chains', cue: 'Every choice leads to the same result', ids: [34, 35, 36, 37],
-      what: 'Follow each option for a cell or number to see what it forces. If every path agrees on a placement or rules out the same number, it’s true.',
-      how: [
-        'Pick a cell or pair with two options.',
-        'Trace the singles each option forces across the board.',
-        'Keep any placement or crossing-out that happens on every branch, or rule out any branch that hits a dead end.',
-      ],
+      what: 'Try every option for one thing, and keep what happens every time.',
+      kinds: {
+        34: 'On this board, pick one small number. Try it being right, then try it being wrong.',
+        35: 'On this board, just try one small number. It breaks the puzzle, so cross it out.',
+        36: 'On this board, try every number in one cell, just like in the picture.',
+        37: 'On this board, pick a number and try every place it can go in one row, column or box.',
+      },
     },
   ] },
 ]

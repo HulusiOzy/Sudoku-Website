@@ -10,6 +10,7 @@
     "start": "node server/index.mjs",
     "build": "vite build",
     "preview": "vite preview",
+    "solver": "cd ../Sudoku-Generator && blood build sudoku --release --emit cdylib --target wasm32-unknown-unknown -o ../Sudoku-Website/public/solver.wasm",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
   },
   "devDependencies": {

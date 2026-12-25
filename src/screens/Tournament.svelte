@@ -44,7 +44,7 @@
   $effect(() => {
     if (!me?.secs || finished) return
     finished = true
-    if (fill?.past.length) burst(document.querySelector('.board')!, true)
+    if (fill?.past.length) burst(document.querySelector('.board')!)
   })
 
   const link = $derived(`${location.origin}/#/tournament/${id}`)
