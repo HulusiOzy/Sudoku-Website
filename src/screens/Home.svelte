@@ -77,10 +77,10 @@
   .home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px 56px; align-items: start; max-width: 1040px; margin: 12px auto 0; }
   aside { min-width: 0; }
   @media (min-width: 800px) {
-    .home { grid-template: 'main daily' auto 'main live' 1fr / minmax(0, 1fr) 320px; gap: 24px 56px; }
+    .home { grid-template: 'main daily' auto 'main live' 1fr / minmax(0, 1fr) 360px; gap: 24px 44px; }
     main { grid-area: main; } .daily { grid-area: daily; } .live { grid-area: live; }
   }
-  @media (min-width: 1240px) { .home { grid-template: 'live main daily' auto / 280px minmax(0, 1fr) 320px; max-width: 1280px; } }
+  @media (min-width: 1240px) { .home { grid-template: 'live main daily' auto / 356px minmax(0, 1fr) 320px; gap: 24px 40px; max-width: 1336px; } }
   h1 { font-size: 30px; line-height: 38px; }
   .first { margin: 6px 0 22px; max-width: 520px; }
   .places { margin: 0 0 28px; padding: 0; list-style: none; border-top: 1px solid var(--rule); }

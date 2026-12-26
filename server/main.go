@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,7 @@ import (
 
 var levels = []string{"easy", "medium", "hard"}
 
-const maxCustom, maxCustomPerIP = 500, 10
+const maxCustom, maxCustomPerIP, maxWatchers = 500, 10, 200
 
 // How long a custom tournament can last, in minutes
 const minMins, usualMins, maxMins = 5, 60, 24 * 60
@@ -101,11 +102,13 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	type item struct {
 		ID     string `json:"id,omitempty"`
 		Level  string `json:"level"`
+		Custom bool   `json:"custom,omitempty"`
 		State  string `json:"state"`
 		People int    `json:"people"`
+		Mins   int    `json:"mins,omitempty"`
 		Starts int64  `json:"starts,omitempty"`
 		Ends   int64  `json:"ends,omitempty"`
-		// For the home page. Only which cells are filled in: the numbers would give the puzzle away.
+		// Shape (x and .) while open so the numbers stay secret; the initial board once racing.
 		Board   string       `json:"board,omitempty"`
 		Cells   int          `json:"cells,omitempty"`
 		Players []PlayerView `json:"players,omitempty"`
@@ -114,15 +117,67 @@ func (s *Server) list(w http.ResponseWriter, _ *http.Request) {
 	slot := now.Truncate(s.hour)
 	s.Lock()
 	defer s.Unlock()
+	makeItem := func(r *Room) item {
+		board := r.shape()
+		if r.state == "racing" && r.game.Puzzle != "" {
+			board = r.game.Puzzle
+		}
+		return item{
+			ID:      r.id,
+			Level:   r.level,
+			Custom:  r.custom,
+			State:   r.state,
+			People:  len(r.players),
+			Mins:    int(r.limit.Minutes()),
+			Starts:  ms(r.starts),
+			Ends:    ms(r.ends),
+			Board:   board,
+			Cells:   strings.Count(r.game.Puzzle, "."),
+			Players: r.view(nil, now).Players,
+		}
+	}
 	out := []item{}
 	for _, l := range levels {
 		it := item{Level: l, State: "closed"}
 		if r := s.rooms[s.hourlyID(l, slot)]; r != nil {
-			it = item{r.id, l, r.state, len(r.players), ms(r.starts), ms(r.ends), r.shape(), strings.Count(r.game.Puzzle, "."), r.view(nil, now).Players}
+			it = makeItem(r)
 		}
 		out = append(out, it)
 	}
-	reply(w, 200, map[string]any{"now": ms(now), "next": ms(slot.Add(s.hour)), "seats": seats, "hourly": out})
+	custom := []item{}
+	for _, r := range s.rooms {
+		if r.custom && (r.state == "open" || r.state == "racing") && len(r.players) > 0 {
+			custom = append(custom, makeItem(r))
+		}
+	}
+	sort.Slice(custom, func(i, j int) bool {
+		a, b := custom[i], custom[j]
+		if (a.State == "racing") != (b.State == "racing") {
+			return a.State == "racing"
+		}
+		if a.People != b.People {
+			return a.People > b.People
+		}
+		if a.Ends != b.Ends {
+			return a.Ends < b.Ends
+		}
+		return a.ID < b.ID
+	})
+	if len(custom) > 20 {
+		custom = custom[:20]
+	}
+	reply(w, 200, map[string]any{"now": ms(now), "next": ms(slot.Add(s.hour)), "seats": seats, "hourly": out, "custom": custom})
+}
+
+func (s *Server) show(w http.ResponseWriter, r *http.Request) {
+	s.Lock()
+	defer s.Unlock()
+	room := s.rooms[r.PathValue("id")]
+	if room == nil {
+		fail(w, 404, "This tournament has finished, or the link is wrong.")
+		return
+	}
+	reply(w, 200, room.view(nil, time.Now()))
 }
 
 func (s *Server) create(w http.ResponseWriter, r *http.Request, b body) {
@@ -157,6 +212,9 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, b body) {
 		return
 	}
 	room := &Room{id: newID(8), level: b.Level, custom: true, state: "open", limit: time.Duration(b.Mins) * time.Minute, touched: time.Now(), ip: ip, subs: map[chan struct{}]bool{}}
+	if err := room.deal(s.packs); err != nil { // It tries again when it starts
+		logf("%s: %v", room.id, err)
+	}
 	s.rooms[room.id] = room
 	if !b.Join { // Pages from before this was added join separately
 		reply(w, 200, map[string]string{"id": room.id})
@@ -171,19 +229,20 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, b body) {
 	s.Lock()
 	defer s.Unlock()
 	room := s.rooms[r.PathValue("id")]
+	now := time.Now()
 	switch {
 	case room == nil:
 		fail(w, 404, "This tournament has finished, or the link is wrong.")
 	case room.find(b.Token) != nil:
-		p, now := room.find(b.Token), time.Now()
+		p := room.find(b.Token)
 		p.seen, p.left = now, false
+		room.changed()
 		reply(w, 200, map[string]any{"token": p.token, "room": room.view(p, now)})
-	case room.state != "open":
-		fail(w, 409, "This tournament has already started.")
+	case room.state == "over" || (room.state == "racing" && !room.ends.IsZero() && now.After(room.ends)):
+		fail(w, 409, "This tournament has finished.")
 	case len(room.players) >= seats:
 		fail(w, 409, "This tournament is full.")
 	default:
-		now := time.Now()
 		p := room.add(now)
 		reply(w, 200, map[string]any{"token": p.token, "room": room.view(p, now)})
 	}
@@ -207,28 +266,39 @@ func (s *Server) act(do func(*Room, *Player, body) bool) func(http.ResponseWrite
 }
 
 // events streams the room to one page, a few times a second at most.
+// Without a token, it streams a read-only view for spectators.
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	s.Lock()
 	room := s.rooms[r.PathValue("id")]
+	token := r.URL.Query().Get("token")
 	var me *Player
-	if room != nil {
-		me = room.find(r.URL.Query().Get("token"))
+	if room != nil && token != "" {
+		me = room.find(token)
 	}
-	if me == nil {
+	if room == nil || (token != "" && me == nil) {
 		s.Unlock()
 		fail(w, 404, "You're not in this tournament.")
+		return
+	}
+	if me == nil && len(room.subs) >= maxWatchers {
+		s.Unlock()
+		fail(w, 503, "Too many people are watching this tournament.")
 		return
 	}
 	news := make(chan struct{}, 1)
 	news <- struct{}{}
 	room.subs[news] = true
-	me.conns++
+	if me != nil {
+		me.conns++
+	}
 	s.Unlock()
 	defer func() {
 		s.Lock()
 		delete(room.subs, news)
-		me.conns--
-		me.seen = time.Now()
+		if me != nil {
+			me.conns--
+			me.seen = time.Now()
+		}
 		s.Unlock()
 	}()
 
@@ -246,7 +316,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		case <-news:
 		}
 		s.Lock()
-		gone := s.rooms[room.id] != room || room.find(me.token) == nil
+		gone := s.rooms[room.id] != room || (me != nil && room.find(me.token) == nil)
 		data, _ := json.Marshal(room.view(me, time.Now()))
 		s.Unlock()
 		out.SetWriteDeadline(time.Now().Add(10 * time.Second))
@@ -274,6 +344,7 @@ func (s *Server) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/tournaments", s.list)
 	m.HandleFunc("POST /api/tournaments", post(s.create))
+	m.HandleFunc("GET /api/tournaments/{id}", s.show)
 	m.HandleFunc("GET /api/tournaments/{id}/events", s.events)
 	m.HandleFunc("POST /api/tournaments/{id}/join", post(s.join))
 	m.HandleFunc("POST /api/tournaments/{id}/leave", post(s.act(func(r *Room, p *Player, _ body) bool {

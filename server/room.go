@@ -84,7 +84,7 @@ func (r *Room) add(now time.Time) *Player {
 	})
 	r.players = append(r.players, p)
 	r.touched = now
-	if !r.custom && len(r.players) == seats { // Full, so nobody else to wait for
+	if r.state == "open" && !r.custom && len(r.players) == seats { // Full, so nobody else to wait for
 		r.startIn(now, countdown)
 	}
 	r.changed()

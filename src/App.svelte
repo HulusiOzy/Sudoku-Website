@@ -29,6 +29,7 @@
     {:else if page === 'pattern' && p}<Practise pattern={p} />
     {:else if page === 'tournaments'}<Tournaments />
     {:else if page === 'tournament' && what}<Tournament id={what} />
+    {:else if page === 'watch' && what}<Tournament id={what} watch />
     {:else}<Home />{/if}
   {/key}
 </div>

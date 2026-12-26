@@ -8,13 +8,17 @@ export interface Room {
   now: number; starts?: number; ends?: number; cells?: number; puzzle?: string; players: Player[]
 }
 export interface Hourly {
-  id?: string; level: Level; state: 'open' | 'racing' | 'over' | 'closed'; people: number; starts?: number; ends?: number
-  /** Which cells start filled in, as x and dot. The numbers themselves stay secret until you're playing. */
+  id?: string; level: Level; custom?: boolean; state: 'open' | 'racing' | 'over' | 'closed'; people: number; mins?: number; starts?: number; ends?: number
+  /** Shape (x and .) while open so the numbers stay secret; the initial board once racing. */
   board?: string; cells?: number; players?: Player[]
 }
-export interface Listing { now: number; next: number; seats: number; hourly: Hourly[] }
+export interface Listing { now: number; next: number; seats: number; hourly: Hourly[]; custom?: Hourly[] }
 
 const OFFLINE = 'Can’t reach the tournaments right now. Try again in a minute.'
+
+class ApiError extends Error {
+  constructor(message: string, readonly status?: number) { super(message) }
+}
 
 async function call<T>(path: string, body?: object): Promise<T> {
   let res: Response, data: unknown
@@ -23,8 +27,8 @@ async function call<T>(path: string, body?: object): Promise<T> {
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
       : { cache: 'no-store' })
     data = await res.json()
-  } catch { throw new Error(OFFLINE) }
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? OFFLINE)
+  } catch { throw new ApiError(OFFLINE) }
+  if (!res.ok) throw new ApiError((data as { error?: string }).error ?? OFFLINE, res.status)
   return data as T
 }
 let last: { list: Listing; at: number } | null = null
@@ -37,7 +41,8 @@ export async function listing() {
 export function lastListing(): Listing | null {
   if (!last) return null
   const { list, at } = last, now = list.now + Date.now() - at
-  return now < list.next && list.hourly.every((h) => h.state !== 'open' || now < (h.starts ?? 0)) ? { ...list, now } : null
+  const all = [...list.hourly, ...(list.custom ?? [])]
+  return now < list.next && all.every((h) => (h.state !== 'open' || !h.starts || now < h.starts) && (h.state !== 'racing' || !h.ends || now < h.ends)) ? { ...list, now } : null
 }
 
 interface Joined { token: string; room?: Room }
@@ -86,10 +91,13 @@ export class Ticker {
 }
 export const until = (now: number, then = 0) => Math.max(0, Math.ceil((then - now) / 1000))
 
-/** Your seat in one tournament, kept up to date by the server */
+/** Your seat in one tournament, kept up to date by the server (or watching read-only) */
 export class Seat {
   room = $state.raw<Room | null>(null)
   error = $state('')
+  notice = $state('')
+  watching = $state(false)
+  joining = $state(false)
   lost = $state(false)
   clock = new Ticker()
   private token = ''
@@ -98,15 +106,18 @@ export class Seat {
   private sending = false
   private latest = ''
 
-  constructor(readonly id: string) {
+  constructor(readonly id: string, watch = false) {
     const mine = made.get(id)
     made.delete(id)
-    if (mine) this.sit(mine)
+    if (watch) this.watch()
+    else if (mine) this.sit(mine)
     else this.join()
   }
 
   private sit({ token, room }: Joined) {
     this.token = token
+    this.watching = false
+    this.notice = ''
     remember(this.id, token)
     if (kept()[this.id]?.token !== token) keep(this.id, { token })
     if (this.closed) return
@@ -120,16 +131,54 @@ export class Seat {
     const mine = remembered(this.id), old = kept()[this.id]?.token
     try {
       this.sit(await join(mine).catch((e) => { if (old && old !== mine) return join(old); throw e }))
-    } catch (e) { this.error = (e as Error).message }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        this.notice = e.message
+        this.watch()
+      } else {
+        this.error = (e as Error).message
+      }
+    }
+  }
+  private async watch() {
+    this.watching = true
+    try {
+      const room = await call<Room>(`/${this.id}`)
+      if (this.closed || !this.watching) return
+      this.update(room)
+      this.listen()
+    } catch (e) {
+      if (!this.closed) this.error = (e as Error).message
+    }
+  }
+  async joinNow() {
+    if (this.joining || this.closed) return
+    this.joining = true
+    this.notice = ''
+    const join = (token: string) => call<Joined>(`/${this.id}/join`, { token })
+    const mine = remembered(this.id), old = kept()[this.id]?.token
+    try {
+      const joined = await join(mine).catch((e) => { if (old && old !== mine) return join(old); throw e })
+      this.events?.close()
+      this.events = null
+      this.joining = false
+      try { history.replaceState(null, '', `#/tournament/${this.id}`) } catch { /* ignore */ }
+      this.sit(joined)
+    } catch (e) {
+      this.joining = false
+      this.notice = (e as Error).message
+    }
   }
   private listen() {
-    const es = (this.events = new EventSource(`/api/tournaments/${this.id}/events?token=${this.token}`))
+    this.events?.close()
+    const url = this.token ? `/api/tournaments/${this.id}/events?token=${this.token}` : `/api/tournaments/${this.id}/events`
+    const es = (this.events = new EventSource(url))
     es.onmessage = (e) => this.update(JSON.parse(e.data) as Room)
     es.onerror = () => {
       this.lost = true
       if (es.readyState !== EventSource.CLOSED || this.closed) return // It reconnects by itself
       if (this.room?.state === 'over') { this.lost = false; return }
-      setTimeout(() => { if (!this.closed) this.join() }, 2000)
+      setTimeout(() => { if (!this.closed) (this.watching ? this.watch() : this.join()) }, 2000)
     }
   }
   async start() { try { await call(`/${this.id}/start`, { token: this.token }) } catch (e) { this.error = (e as Error).message } }

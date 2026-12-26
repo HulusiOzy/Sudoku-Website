@@ -32,7 +32,7 @@
     <h1>Tournaments</h1>
     <section>
       <h2>Hourly</h2>
-      <p>One for each level, every hour. You can join in the first 15 minutes, then it starts. If all 8 seats fill up, it starts sooner.</p>
+      <p>One for each level, every hour. You can join before it starts, or jump in late while it’s live and a seat is free.</p>
       {#if list}
         <table class="t">
           <thead><tr><th scope="col" style="width: 22%">Level</th><th scope="col" style="width: 20%">People</th><th scope="col">When</th><th scope="col" style="width: 16%"></th></tr></thead>
@@ -41,8 +41,11 @@
               <tr>
                 <th scope="row">{levelName(h.level)}</th>
                 <td>{h.state === 'open' || h.state === 'racing' ? `${h.people} of ${list.seats}` : ''}</td>
-                <td>{#if h.state === 'open'}Starts in {clock(until(ticker.now, h.starts))}{:else}{h.state === 'racing' ? 'Playing now, next' : 'Next one'} opens at {at(list.next)}{/if}</td>
-                <td>{#if h.state === 'open' && h.people < list.seats}<a href="#/tournament/{h.id}" aria-label="Join the {h.level} tournament">Join</a>{/if}</td>
+                <td>{#if h.state === 'open'}Starts in {clock(until(ticker.now, h.starts))}{:else if h.state === 'racing'}Live, {clock(until(ticker.now, h.ends))} left{:else}Next one opens at {at(list.next)}{/if}</td>
+                <td>
+                  {#if (h.state === 'open' || h.state === 'racing') && h.people < list.seats}<a href="#/tournament/{h.id}" aria-label="Join the {h.level} tournament">Join</a>
+                  {:else if h.state === 'racing'}<a href="#/watch/{h.id}" aria-label="Watch the {h.level} tournament">Watch</a>{/if}
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -50,6 +53,27 @@
       {:else if !error}<p class="soft">Loading…</p>{/if}
       {#if error}<p role="alert">{error}</p>{/if}
     </section>
+    {#if list?.custom?.length}
+      <section>
+        <h2>Live custom</h2>
+        <table class="t">
+          <thead><tr><th scope="col" style="width: 22%">Level</th><th scope="col" style="width: 20%">People</th><th scope="col">When</th><th scope="col" style="width: 16%"></th></tr></thead>
+          <tbody>
+            {#each list.custom as c (c.id)}
+              <tr>
+                <th scope="row">{levelName(c.level)}</th>
+                <td>{c.people} of {list.seats}</td>
+                <td>{#if c.state === 'racing'}Live, {clock(until(ticker.now, c.ends))} left{:else if c.starts}Starts in {clock(until(ticker.now, c.starts))}{:else}Waiting · {lasting(c.mins ?? 60)}{/if}</td>
+                <td>
+                  {#if c.people < list.seats}<a href="#/tournament/{c.id}" aria-label="Join the custom {c.level} tournament">Join</a>
+                  {:else if c.state === 'racing'}<a href="#/watch/{c.id}" aria-label="Watch the custom {c.level} tournament">Watch</a>{/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </section>
+    {/if}
     <section>
       <h2>Custom</h2>
       <p>Make your own tournament. Pick a level and a time, send the link to up to 7 people, and start it when you’re ready.</p>
@@ -77,7 +101,7 @@
   <aside>
     <h2>How it works</h2>
     <ol>
-      <li>Everyone gets the same puzzle at the same moment.</li>
+      <li>Everyone gets the same puzzle. You can join before it starts or jump into a live match.</li>
       <li>You see how many cells the others have filled, not what they put in.</li>
       <li>The first correct grid wins. You can keep going after that.</li>
     </ol>

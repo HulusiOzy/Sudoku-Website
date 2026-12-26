@@ -227,3 +227,92 @@ func TestLongRaceWaits(t *testing.T) {
 		}
 	}
 }
+
+func TestLateJoinAndCustomListing(t *testing.T) {
+	s, now := setup(t)
+	// Create a custom room with one seated player.
+	req := httptest.NewRequest("POST", "/api/tournaments", strings.NewReader(`{"level":"medium","mins":30,"join":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.routes().ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("create failed: %d %s", w.Code, w.Body)
+	}
+	var created struct{ ID, Token string }
+	json.Unmarshal(w.Body.Bytes(), &created)
+	room := s.rooms[created.ID]
+	room.players[0].conns = 1
+
+	// While open, custom listing includes it with shape (no digits).
+	lw := httptest.NewRecorder()
+	s.routes().ServeHTTP(lw, httptest.NewRequest("GET", "/api/tournaments", nil))
+	var listed struct {
+		Custom []struct {
+			ID, Level, State, Board string
+			Custom                  bool
+			People, Mins, Cells     int
+			Ends                    int64
+			Players                 []PlayerView
+		}
+	}
+	json.Unmarshal(lw.Body.Bytes(), &listed)
+	if len(listed.Custom) != 1 || listed.Custom[0].ID != created.ID || !listed.Custom[0].Custom || listed.Custom[0].Mins != 30 {
+		t.Fatalf("expected open custom room in list, got %+v", listed.Custom)
+	}
+	if strings.Trim(listed.Custom[0].Board, "x.") != "" {
+		t.Fatalf("open custom room leaked numbers: %q", listed.Custom[0].Board)
+	}
+
+	// Start the room so it is racing.
+	room.starts = now
+	room.ends = time.Now().Add(30 * time.Minute)
+	room.state = "racing"
+
+	// While racing, custom listing exposes the actual initial board and ends timestamp.
+	lw = httptest.NewRecorder()
+	s.routes().ServeHTTP(lw, httptest.NewRequest("GET", "/api/tournaments", nil))
+	listed.Custom = nil
+	json.Unmarshal(lw.Body.Bytes(), &listed)
+	if len(listed.Custom) != 1 || listed.Custom[0].Board != room.game.Puzzle || listed.Custom[0].Ends == 0 {
+		t.Fatalf("expected racing custom room with initial board and ends, got %+v", listed.Custom)
+	}
+
+	// A second player joins late while racing.
+	jreq := httptest.NewRequest("POST", "/api/tournaments/"+created.ID+"/join", strings.NewReader(`{}`))
+	jreq.Header.Set("Content-Type", "application/json")
+	jw := httptest.NewRecorder()
+	s.routes().ServeHTTP(jw, jreq)
+	if jw.Code != 200 {
+		t.Fatalf("late join failed: %d %s", jw.Code, jw.Body)
+	}
+	var joined struct {
+		Token string
+		Room  RoomView
+	}
+	json.Unmarshal(jw.Body.Bytes(), &joined)
+	if joined.Token == "" || joined.Room.Puzzle != room.game.Puzzle || len(joined.Room.Players) != 2 {
+		t.Fatalf("bad late join reply: %+v", joined)
+	}
+
+	// Spectator GET /api/tournaments/{id} returns initial board and players.
+	sw := httptest.NewRecorder()
+	s.routes().ServeHTTP(sw, httptest.NewRequest("GET", "/api/tournaments/"+created.ID, nil))
+	if sw.Code != 200 {
+		t.Fatalf("show failed: %d %s", sw.Code, sw.Body)
+	}
+	var shown RoomView
+	json.Unmarshal(sw.Body.Bytes(), &shown)
+	if shown.Puzzle != room.game.Puzzle || len(shown.Players) != 2 {
+		t.Fatalf("bad show reply: %+v", shown)
+	}
+
+	// Once over, new joins are rejected.
+	room.state = "over"
+	jreq2 := httptest.NewRequest("POST", "/api/tournaments/"+created.ID+"/join", strings.NewReader(`{}`))
+	jreq2.Header.Set("Content-Type", "application/json")
+	jw2 := httptest.NewRecorder()
+	s.routes().ServeHTTP(jw2, jreq2)
+	if jw2.Code != 409 {
+		t.Fatalf("expected 409 for finished room, got %d", jw2.Code)
+	}
+}
