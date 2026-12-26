@@ -1,4 +1,5 @@
-import { bit, digitsOf, parse } from './sudoku'
+import { prefs } from './prefs.svelte'
+import { PEERS, bit, digitsOf, parse } from './sudoku'
 
 /** A board being filled in: numbers, small numbers, what's selected, and undo. */
 export class Fill {
@@ -33,7 +34,16 @@ export class Fill {
     if (this.pencil) {
       if (this.v[i]) return
       this.keep(); this.n[i] ^= bit(d)
-    } else if (this.v[i] !== d) { this.keep(); this.v[i] = d; this.last = { i, d } }
+    } else if (this.v[i] !== d) {
+      this.keep()
+      this.v[i] = d
+      this.n[i] = 0
+      if (prefs.autoClear) {
+        const mask = ~bit(d)
+        for (const p of PEERS[i]) this.n[p] &= mask
+      }
+      this.last = { i, d }
+    }
   }
   /** Ctrl or Shift with a number: adds the small number, or takes it away if it's there */
   small(d: number) {

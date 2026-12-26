@@ -6,6 +6,7 @@
   import Links from './Links.svelte'
   import { mark } from './find'
   import type { Hint } from './hint.svelte'
+  import { prefs } from './prefs.svelte'
   import { CELLS, DIGITS, bit } from './sudoku'
   import Tool from './Tool.svelte'
   /** `onempty` runs when Undo has nothing left to take back on this board.
@@ -28,6 +29,7 @@
     if (last && solution && untrack(() => fill.text) === solution) burst(board)
   })
   const left = $derived(DIGITS.map((d) => 9 - fill.v.filter((v) => v === d).length))
+  const litNum = $derived(all || !prefs.highlight ? 0 : fill.v[fill.sel] || 0)
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -35,12 +37,12 @@
   <div class="hold">
   <div class={['board', { fade: all }]} bind:this={board}>
     {#each CELLS as i}
-      <button data-i={i} class={[tone(i), { given: fill.givens[i], lit: fill.sel === i, wrong: wrong(i) }]} aria-label={fill.label(i) + (wrong(i) ? ', wrong' : '')}
+      <button data-i={i} class={[tone(i), { given: fill.givens[i], lit: fill.sel === i, same: litNum > 0 && fill.sel !== i && fill.v[i] === litNum, wrong: wrong(i) }]} aria-label={fill.label(i) + (wrong(i) ? ', wrong' : '')}
         onclick={(e) => { e.currentTarget.focus(); fill.sel = i }}>
         {#if all?.put?.i === i && !fill.v[i]}<b class="h-put">{all.put.d}</b>
         {:else if all?.pic?.trial?.[i]}<b class="trial">{all.pic.trial[i].d}<sup>{all.pic.trial[i].n}</sup></b>
         {:else if small(i)}
-          <span class="small">{#each DIGITS as d}<span class={{ 'h-key': all?.key.includes(mark(i, d)), 'h-out': all?.out.includes(mark(i, d)) }}>{small(i) & bit(d) ? d : ''}</span>{/each}</span>
+          <span class="small">{#each DIGITS as d}<span class={{ 'h-key': all?.key.includes(mark(i, d)), 'h-out': all?.out.includes(mark(i, d)), 'same-note': litNum > 0 && litNum === d && !!(small(i) & bit(d)) }}>{small(i) & bit(d) ? d : ''}</span>{/each}</span>
         {:else}{fill.v[i] || ''}{/if}
       </button>
     {/each}
@@ -83,5 +85,7 @@
   .h-key { color: var(--ink); }
   .h-out { color: var(--red); }
   .h-out::after { content: ''; position: absolute; width: 1.1em; border-top: 2px solid var(--red); transform: rotate(-35deg); }
+  .board > .same { background: #dce8f6; }
+  .small .same-note { background: #cfe0f4; color: var(--blue); font-weight: 700; border-radius: 2px; }
   @media (prefers-reduced-motion: reduce) { .board.fade > button { transition: none; } }
 </style>

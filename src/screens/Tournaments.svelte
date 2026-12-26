@@ -32,7 +32,7 @@
     <h1>Tournaments</h1>
     <section>
       <h2>Hourly</h2>
-      <p>One for each level, every hour. You can join before it starts, or jump in late while it’s live and a seat is free.</p>
+      <p>One per level, every hour, for up to {list?.seats ?? 8} people. You can join late if there’s a free seat.</p>
       {#if list}
         <table class="t">
           <thead><tr><th scope="col" style="width: 22%">Level</th><th scope="col" style="width: 20%">People</th><th scope="col">When</th><th scope="col" style="width: 16%"></th></tr></thead>
@@ -76,7 +76,7 @@
     {/if}
     <section>
       <h2>Custom</h2>
-      <p>Make your own tournament. Pick a level and a time, send the link to up to 7 people, and start it when you’re ready.</p>
+      <p>You get a link to share with up to 7 people, and you decide when it starts.</p>
       <div class="pick">
         <label for="level">Level</label>
         <select id="level" bind:value={level}>{#each LEVELS as l}<option value={l.id}>{l.name}</option>{/each}</select>
@@ -101,9 +101,9 @@
   <aside>
     <h2>How it works</h2>
     <ol>
-      <li>Everyone gets the same puzzle. You can join before it starts or jump into a live match.</li>
-      <li>You see how many cells the others have filled, not what they put in.</li>
-      <li>The first correct grid wins. You can keep going after that.</li>
+      <li>Everyone gets the same puzzle.</li>
+      <li>You can see how many cells the others have filled, but not their numbers.</li>
+      <li>The first correct grid wins. Everyone else can still finish.</li>
     </ol>
   </aside>
 </div>

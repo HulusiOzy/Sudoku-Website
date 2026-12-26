@@ -46,10 +46,13 @@
 
 <Header title="{level ? levelName(level) : pattern!.name} puzzle" h1 />
 <div class="play">
-  <nav aria-label="Patterns">
-    {#each groups as g}
-      <div><h2>{g.name}</h2>{#each g.items as p}<a href="#/pattern/{p.slug}">{p.name}</a>{/each}</div>
-    {/each}
+  <nav aria-labelledby="patterns">
+    <h2 id="patterns">Patterns</h2>
+    <div class="groups">
+      {#each groups as g}
+        <section><h3>{g.name}</h3>{#each g.items as p}<a href="#/pattern/{p.slug}">{p.name}</a>{/each}</section>
+      {/each}
+    </div>
   </nav>
   <main>
     <div class="top">
@@ -67,15 +70,19 @@
 
 <style>
   .play { display: flex; flex-wrap: wrap; gap: 32px 44px; align-items: flex-start; }
-  nav { flex: 0 0 208px; font-size: 13px; line-height: 20px; }
-  nav div { margin-bottom: 14px; break-inside: avoid; }
-  nav h2 { margin-bottom: 2px; font-size: 13px; line-height: 20px; }
-  nav a { display: block; width: fit-content; line-height: 20.5px; }
+  nav { flex: 0 0 208px; font-size: 13px; }
+  nav h2 { margin-bottom: 10px; line-height: 22px; }
+  section { break-inside: avoid; padding-bottom: 5px; border: 1px solid var(--rule); }
+  section + section { margin-top: -1px; }
+  h3 { margin: 0 0 5px; padding: 3px 12px; background: var(--sand); border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 20px; }
+  nav a { display: block; padding: 0 12px; line-height: 22px; text-decoration: none; }
+  nav a:hover { background: var(--lit); color: var(--blue); text-decoration: underline; }
+  @media (pointer: coarse) { nav a { padding-block: 6px; } }
   main { flex: 0 1 620px; min-width: min(100%, 300px); }
   .top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 10px; }
   .top .linklike { min-height: 0; margin-left: 8px; }
   .time { font-variant-numeric: tabular-nums; }
   aside { flex: 1 1 220px; max-width: 340px; min-width: 0; }
   @media (max-width: 1200px) { aside :global(.pad) { height: 311px !important; } }
-  @media (max-width: 943px) { nav { order: 3; flex: 1 1 100%; columns: 2; column-gap: 24px; } main { flex: 1 1 100%; max-width: 620px; } aside { max-width: 620px; flex-basis: 100%; } }
+  @media (max-width: 943px) { nav { order: 3; flex: 1 1 100%; } .groups { columns: 2; column-gap: 16px; } section, section + section { margin: 0 0 12px; } main { flex: 1 1 100%; max-width: 620px; } aside { max-width: 620px; flex-basis: 100%; } }
 </style>

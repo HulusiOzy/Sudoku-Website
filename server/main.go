@@ -88,6 +88,7 @@ type body struct {
 	Grid  string `json:"grid"`
 	Join  bool   `json:"join"`
 	Mins  int    `json:"mins"`
+	Name  string `json:"name"`
 }
 
 func clientIP(r *http.Request) string {
@@ -221,7 +222,7 @@ func (s *Server) create(w http.ResponseWriter, r *http.Request, b body) {
 		return
 	}
 	now := time.Now()
-	p := room.add(now)
+	p := room.add(now, b.Name)
 	reply(w, 200, map[string]any{"id": room.id, "token": p.token, "room": room.view(p, now)})
 }
 
@@ -236,6 +237,9 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, b body) {
 	case room.find(b.Token) != nil:
 		p := room.find(b.Token)
 		p.seen, p.left = now, false
+		if name := cleanName(b.Name); name != "" {
+			p.name = name
+		}
 		room.changed()
 		reply(w, 200, map[string]any{"token": p.token, "room": room.view(p, now)})
 	case room.state == "over" || (room.state == "racing" && !room.ends.IsZero() && now.After(room.ends)):
@@ -243,7 +247,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request, b body) {
 	case len(room.players) >= seats:
 		fail(w, 409, "This tournament is full.")
 	default:
-		p := room.add(now)
+		p := room.add(now, b.Name)
 		reply(w, 200, map[string]any{"token": p.token, "room": room.view(p, now)})
 	}
 }

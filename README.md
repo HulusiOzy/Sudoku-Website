@@ -1,6 +1,6 @@
 # Powerdoku
 
-The website behind [powerdoku.com](https://powerdoku.com): play a sudoku, do the puzzle of the day, or practise one solving pattern at a time. There's nothing to sign up for.
+The website behind [powerdoku.com](https://powerdoku.com): play a sudoku, do the puzzle of the day, or practise a solving pattern.
 
 It's a static site written in Svelte and TypeScript. The puzzles come from [Sudoku-Generator](https://github.com/HulusiOzy/Sudoku-Generator).
 

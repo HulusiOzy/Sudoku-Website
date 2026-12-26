@@ -4,16 +4,33 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
-	seats     = 8
-	countdown = 5 * time.Second  // From "start" to the board appearing
-	awayLobby = 15 * time.Second // Closed the page while waiting: the seat is freed
-	awayRace  = 60 * time.Second // Closed the page mid-race: the others don't wait for them
-	keepAfter = 15 * time.Minute // How long results stay up
-	idleLobby = 30 * time.Minute // An empty custom lobby is removed after this
+	seats       = 8
+	maxNameLen  = 16
+	countdown   = 5 * time.Second  // From "start" to the board appearing
+	awayLobby   = 15 * time.Second // Closed the page while waiting: the seat is freed
+	awayRace    = 60 * time.Second // Closed the page mid-race: the others don't wait for them
+	keepAfter   = 15 * time.Minute // How long results stay up
+	idleLobby   = 30 * time.Minute // An empty custom lobby is removed after this
 )
+
+func cleanName(raw string) string {
+	var b strings.Builder
+	for _, r := range raw {
+		if !unicode.IsControl(r) {
+			b.WriteRune(r)
+		}
+	}
+	s := strings.Join(strings.Fields(b.String()), " ")
+	runes := []rune(s)
+	if len(runes) > maxNameLen {
+		return strings.TrimSpace(string(runes[:maxNameLen]))
+	}
+	return s
+}
 
 type Player struct {
 	token   string
@@ -72,16 +89,21 @@ func (r *Room) find(token string) *Player {
 	return nil
 }
 
-func (r *Room) add(now time.Time) *Player {
+func (r *Room) add(now time.Time, rawName ...string) *Player {
 	p := &Player{token: newID(24), seen: now}
-	p.name = newName(func(animal string) bool {
-		for _, o := range r.players {
-			if strings.HasSuffix(o.name, " "+animal) {
-				return true
+	if len(rawName) > 0 {
+		p.name = cleanName(rawName[0])
+	}
+	if p.name == "" {
+		p.name = newName(func(animal string) bool {
+			for _, o := range r.players {
+				if strings.HasSuffix(o.name, " "+animal) {
+					return true
+				}
 			}
-		}
-		return false
-	})
+			return false
+		})
+	}
 	r.players = append(r.players, p)
 	r.touched = now
 	if r.state == "open" && !r.custom && len(r.players) == seats { // Full, so nobody else to wait for

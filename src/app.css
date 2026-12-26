@@ -9,6 +9,10 @@
   --edge: #8a8570;
   --rule: #b9b39c;
   --hair: #dcd8c8;
+  /* Only for the site's name. Most devices already have one of these, so there's nothing to download */
+  --serif: Georgia, 'Noto Serif', 'DejaVu Serif', serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: #0a4ea31f;
   color-scheme: light;
   font: 14px/22px Verdana, 'DejaVu Sans', sans-serif;
   color: var(--ink);
@@ -23,6 +27,8 @@ ol { padding-left: 22px; }
 a { color: var(--blue); }
 a:hover { color: #a3200a; }
 button, select { font: inherit; color: inherit; cursor: pointer; }
+/* Tapping numbers quickly isn't a double tap to zoom */
+a, button, label, .board { touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
 .page { min-height: 100vh; max-width: 1336px; margin: 0 auto; padding: 20px 28px 40px; }
@@ -31,13 +37,17 @@ button, select { font: inherit; color: inherit; cursor: pointer; }
 .words { flex: 1 1 320px; max-width: 460px; min-width: 0; display: flex; flex-direction: column; }
 
 .btn { display: inline-block; padding: 10px 16px; min-height: 44px; border: 1px solid var(--edge); border-radius: 2px; background: #fff; color: var(--ink); text-decoration: none; }
-.btn:hover { color: var(--ink); background: var(--band); }
+.btn:hover { color: var(--ink); }
 .btn.main { background: var(--sand); }
-.btn.main:hover { background: #ebe3c0; }
 .linklike { padding: 0; min-height: 44px; border: 0; background: none; color: var(--blue); text-decoration: underline; }
 .linklike:hover { color: #a3200a; }
 .quiet { border: 0; border-radius: 2px; background: none; }
-.quiet:hover { background: var(--sand); }
+/* Only with a mouse: phones leave the last thing you tapped looking hovered */
+@media (hover: hover) {
+  .btn:hover { background: var(--band); }
+  .btn.main:hover { background: #ebe3c0; }
+  .quiet:hover { background: var(--sand); }
+}
 
 .t { width: 100%; border-collapse: separate; border-spacing: 0; border-top: 1px solid var(--rule); }
 .t th, .t td { text-align: left; font-weight: inherit; padding: 6px 10px; border-bottom: 1px solid var(--hair); vertical-align: baseline; }
@@ -45,4 +55,11 @@ button, select { font: inherit; color: inherit; cursor: pointer; }
 .t .you { background: var(--lit); font-weight: 700; }
 .t .free { color: var(--soft); }
 
-@media (max-width: 480px) { .page { padding-inline: 16px; } }
+@media (max-width: 480px) { .page { padding: 14px 16px 32px; } }
+@media (pointer: coarse) {
+  /* iPhones zoom in on anything you type in that's smaller than this */
+  input, select, [contenteditable] { font-size: 16px !important; }
+  /* Links on their own are easier to hit than they look */
+  :is(h2, .jump, .find, .after, .t th, .t td) > a, .help, .watch { position: relative; }
+  :is(h2, .jump, .find, .after, .t th, .t td) > a::after, .help::after, .watch::after { content: ''; position: absolute; inset: -11px -8px; }
+}

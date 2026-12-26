@@ -9,6 +9,7 @@
 <style>
   h2 { margin-bottom: 10px; }
   .pad { flex: none; overflow-y: auto; padding: 10px 14px; border: 1px solid var(--rule); border-radius: 3px; position: relative; scroll-padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; outline: 0; font-size: 13px; line-height: 20px; }
+  @media (pointer: coarse) { .pad { line-height: 24px; } }
   .pad:focus { border-color: var(--ink); }
   .pad :global {
     > div { min-height: 20px; position: relative; }

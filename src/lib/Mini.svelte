@@ -14,7 +14,7 @@
     <path d="M36 0V108M72 0V108M0 36H108M0 72H108" stroke="var(--ink)" stroke-width="1.3" fill="none" />
     {#each CELLS as i}
       {#if puzzle[i] >= '1' && puzzle[i] <= '9'}
-        <text x={(i % 9) * 12 + 6} y={Math.floor(i / 9) * 12 + 6.4} text-anchor="middle" dominant-baseline="central">{puzzle[i]}</text>
+        <text x={(i % 9) * 12 + 6} y={Math.floor(i / 9) * 12 + 9.1} text-anchor="middle">{puzzle[i]}</text>
       {/if}
     {/each}
   </svg>

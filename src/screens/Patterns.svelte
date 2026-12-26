@@ -14,7 +14,7 @@
 <Header title="Patterns" />
 <main>
   <h1>Patterns</h1>
-  <p>Pick one and you get a board where it’s there to be found.</p>
+  <p>Pick one to practise it.</p>
   <div class="two">
     <div>{@render table(groups[0])}{@render table(groups[1])}</div>
     <div>{@render table(groups[2])}{@render table(groups[3])}</div>
@@ -28,4 +28,5 @@
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 0 44px; font-size: 13px; line-height: 20px; }
   .t { margin-bottom: 24px; }
   .t th, .t td { padding: 4px 10px; }
+  @media (pointer: coarse) { .t th, .t td { padding-block: 9px; } }
 </style>

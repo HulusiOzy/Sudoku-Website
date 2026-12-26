@@ -46,7 +46,7 @@
             <div class="side">
               {#if m.players.length}
                 <ol>
-                  {#each m.players as p (p.name)}
+                  {#each m.players as p}
                     <li class={{ soft: p.away && !p.secs }}>
                       <span class="name" title={p.name}>{p.name}</span>
                       <span class={['score', { solved: !!p.secs }]}>

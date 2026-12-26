@@ -60,7 +60,7 @@
         {#if done}<strong>Solved in {clock(secs)}.</strong>
           {#if next}Next: <a href="#/daily/{next.id}">{next.name.toLowerCase()}</a>.{:else}That’s all three. New ones at {nextAt()}.{/if}
         {:else if fill.full}Every cell is full, but something’s wrong.
-        {:else}There are three each day, the same for everyone. New ones at {nextAt()}.{/if}
+        {:else}New puzzles at {nextAt()}.{/if}
       </p>
       {#if hint}<HintPanel {hint} />{/if}
       <Notes height={311} />

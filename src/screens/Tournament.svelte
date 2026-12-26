@@ -5,6 +5,7 @@
   import Grid from '../lib/Grid.svelte'
   import Header from '../lib/Header.svelte'
   import Notes from '../lib/Notes.svelte'
+  import { prefs } from '../lib/prefs.svelte'
   import { clock, levelName } from '../lib/sudoku'
   import { Seat, lasting, until } from '../lib/tournament.svelte'
   let { id, watch = false }: { id: string; watch?: boolean } = $props()
@@ -12,6 +13,8 @@
   // svelte-ignore state_referenced_locally
   const seat = new Seat(id, watch)
   onDestroy(() => seat.close())
+  let named = prefs.name
+  $effect(() => { if (prefs.name !== named) { named = prefs.name; seat.rename() } })
   const room = $derived(seat.room)
   const me = $derived(room?.players.find((p) => p.you))
   const place = $derived((room?.players.findIndex((p) => p.you) ?? -1) + 1)
@@ -64,7 +67,7 @@
         {#if room.mins} Once it starts, there’s {lasting(room.mins)} to finish.{/if}
       </p>
     {:else}
-      <p class="gap">You’re <strong>{me?.name}</strong> this time.
+      <p class="gap">You’re <strong>{me?.name}</strong>.
         {#if room.custom && !me?.host && !room.starts}{room.players[0]?.name} starts it when everyone’s here.{/if}
         {#if room.mins}Once it starts, there’s {lasting(room.mins)} to finish.{/if}
         {#if (room.mins ?? 0) > 60}You can close the page and come back with the same link, in this browser.{/if}</p>
@@ -116,7 +119,7 @@
       <table class="t">
         <thead><tr><th scope="col" style="width: 16%">Place</th><th scope="col">Who</th><th scope="col" style="width: 34%">Filled in</th></tr></thead>
         <tbody>
-          {#each room.players as p, i (p.name)}
+          {#each room.players as p, i}
             <tr class={{ free: p.away && !p.secs }}><td>{i + 1}</td><td>{p.name}</td><td>{p.secs ? clock(Math.floor(p.secs)) : p.away ? 'left' : `${p.filled} of ${room.cells}`}</td></tr>
           {/each}
         </tbody>
@@ -143,7 +146,7 @@
       <table class="t">
         <thead><tr><th scope="col" style="width: 16%">Place</th><th scope="col">Who</th><th scope="col" style="width: 34%">Filled in</th></tr></thead>
         <tbody>
-          {#each room.players as p, i (p.name)}
+          {#each room.players as p, i}
             <tr class={{ you: p.you, free: p.away && !p.secs }}><td>{i + 1}</td><td>{p.name}{p.you ? ' (you)' : ''}</td><td>{p.secs ? clock(Math.floor(p.secs)) : p.away ? 'left' : `${p.filled} of ${room.cells}`}</td></tr>
           {/each}
         </tbody>
@@ -164,6 +167,9 @@
   .say { min-height: 22px; margin-bottom: 12px; }
   .join-row { margin-bottom: 14px; }
   .words .t { margin-bottom: 16px; }
+  .t { table-layout: fixed; } .t td:nth-child(2) { overflow-wrap: anywhere; }
+  .words .t :is(th, td):last-child { white-space: nowrap; }
+  @media (max-width: 480px) { .words .t th:first-child { width: 19% !important; } }
   .after { display: flex; align-items: center; gap: 20px; margin-top: 16px; }
   .btn:disabled { opacity: 0.5; cursor: default; }
 </style>

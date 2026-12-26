@@ -13,6 +13,8 @@
 
 <style>
   button { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; font-size: 13px; }
-  svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  svg { width: 18px; height: 18px; fill: none; stroke: var(--blue); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  /* Icon over label on phones, so they all fit on one line under the board */
+  @media (max-width: 480px) { button { flex-direction: column; justify-content: center; gap: 4px; height: 54px; padding: 0; font-size: 12px; line-height: 16px; } svg { width: 21px; height: 21px; } }
   .pressed { background: var(--lit); color: var(--blue); }
 </style>

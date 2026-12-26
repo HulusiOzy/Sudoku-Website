@@ -161,8 +161,8 @@
         <div class="row"><button class="btn" onclick={fresh}>New puzzle</button></div>
       {:else}
         <p class="gap">
-          {#if game.put}There’s one on this board. Click its cell and put in the number.
-          {:else}There’s one on this board. Click the small numbers it rules out to cross them out, then check. Click a number under the board to light it up.{/if}
+          {#if game.put}There’s one on this board. Fill it in.
+          {:else}There’s one on this board. Cross out the small numbers it rules out, then check. The big numbers under the board highlight that number.{/if}
         </p>
         <div class="row">
           {#if !game.put}<button class={['btn', { main: !done }]} onclick={check}>Check my answer</button>{/if}
@@ -193,6 +193,7 @@
   .gap { margin-bottom: 14px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
   .new { margin-left: auto; }
+  @media (max-width: 480px) { .new { margin-left: 0; } }
   .msg { min-height: 44px; margin-bottom: 8px; font-weight: 700; }
   .about { margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 3px; font-size: 13px; line-height: 20px; }
   .about h2 { font-size: 13px; line-height: 20px; }

@@ -1,3 +1,4 @@
+import { prefs } from './prefs.svelte'
 import type { Level } from './sudoku'
 
 export interface Player { name: string; you?: boolean; host?: boolean; filled: number; secs?: number; away?: boolean }
@@ -49,7 +50,7 @@ interface Joined { token: string; room?: Room }
 /** Tournaments just made here. The server seats you in the same reply, so the lobby can open at once. */
 const made = new Map<string, Joined>()
 export async function create(level: string, mins: number) {
-  const { id, token, room } = await call<{ id: string } & Partial<Joined>>('', { level, mins, join: true })
+  const { id, token, room } = await call<{ id: string } & Partial<Joined>>('', { level, mins, join: true, name: prefs.name })
   if (token) made.set(id, { token, room })
   return id
 }
@@ -127,7 +128,7 @@ export class Seat {
   private update(room: Room) { this.room = room; this.lost = false; this.clock.set(room.now) }
 
   private async join() {
-    const join = (token: string) => call<Joined>(`/${this.id}/join`, { token })
+    const join = (token: string) => call<Joined>(`/${this.id}/join`, { token, name: prefs.name })
     const mine = remembered(this.id), old = kept()[this.id]?.token
     try {
       this.sit(await join(mine).catch((e) => { if (old && old !== mine) return join(old); throw e }))
@@ -155,7 +156,7 @@ export class Seat {
     if (this.joining || this.closed) return
     this.joining = true
     this.notice = ''
-    const join = (token: string) => call<Joined>(`/${this.id}/join`, { token })
+    const join = (token: string) => call<Joined>(`/${this.id}/join`, { token, name: prefs.name })
     const mine = remembered(this.id), old = kept()[this.id]?.token
     try {
       const joined = await join(mine).catch((e) => { if (old && old !== mine) return join(old); throw e })
@@ -168,6 +169,14 @@ export class Seat {
       this.joining = false
       this.notice = (e as Error).message
     }
+  }
+  /** Joining again with your own seat only updates the name on it */
+  async rename() {
+    if (!this.token || this.watching || this.closed) return
+    try {
+      const { room } = await call<Joined>(`/${this.id}/join`, { token: this.token, name: prefs.name })
+      if (room && !this.closed) this.update(room)
+    } catch { /* the old name stays until the next refresh */ }
   }
   private listen() {
     this.events?.close()
