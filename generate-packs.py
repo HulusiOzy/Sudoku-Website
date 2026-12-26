@@ -70,6 +70,9 @@ class Bucket:
     def full(self) -> bool:
         return self.count >= self.cap
 
+    def _key_of(self, x: object) -> str:
+        return x if isinstance(x, str) else x[self.key]  # type: ignore[index]
+
     def load(self) -> None:
         k = 0
         while self.path(k).exists():
@@ -78,7 +81,7 @@ class Bucket:
             if len(items) > SHARD or (len(items) < SHARD and self.path(k + 1).exists()):
                 raise SystemExit(f"{self.path(k)} has {len(items)} boards, expected {SHARD}")
             items = items[: max(0, self.cap - self.count)]
-            self.seen.update(fingerprint(x[self.key]) for x in items)
+            self.seen.update(fingerprint(self._key_of(x)) for x in items)
             self.count += len(items)
             self.tail = [compact(x) for x in items] if len(items) < SHARD else []
             self.dirty = bool(self.tail) and self.full
@@ -86,8 +89,8 @@ class Bucket:
                 break
             k += 1
 
-    def add(self, item: dict) -> bool:
-        mark = fingerprint(item[self.key])
+    def add(self, item: object) -> bool:
+        mark = fingerprint(self._key_of(item))
         if self.full or mark in self.seen:
             return False
         self.seen.add(mark)
@@ -114,7 +117,7 @@ class Bucket:
 
 def load_buckets(out_dir: Path, level_cap: int, tech_cap: int) -> tuple[dict[str, Bucket], dict[int, Bucket], list[Path]]:
     levels = {k: Bucket(out_dir, k, "puzzle", level_cap) for k in LEVELS}
-    tech = {tid: Bucket(out_dir, f"tech-{tid}", "position", tech_cap) for tid in range(49)}
+    tech = {tid: Bucket(out_dir, f"tech-{tid}", "puzzle", tech_cap) for tid in range(49)}
     for bucket in (*levels.values(), *tech.values()):
         bucket.load()
 
@@ -226,7 +229,7 @@ def run_batch(
             if by_level is not None:
                 by_level.add({"puzzle": puzzle, "solution": solution})
             if by_tech is not None and rec.get("position") and isinstance(rec.get("before"), list) and isinstance(rec.get("after"), list):
-                by_tech.add({"id": rec["id"], "puzzle": puzzle, "position": rec["position"], "solution": solution, "before": rec["before"], "after": rec["after"]})
+                by_tech.add(puzzle)
     finally:
         try:
             proc.wait(timeout=5)

@@ -32,7 +32,13 @@
   })
   $effect(() => { if (fill && !seat.watching) seat.save([...fill.v], [...fill.n]) })
   const grid = $derived(fill?.text ?? '')
-  $effect(() => { if (!seat.watching && grid && (fill!.mine || fill!.past.length)) seat.board(grid) })
+  let sent = ''
+  $effect(() => {
+    if (!seat.watching && grid && grid !== sent && (fill!.mine || fill!.past.length)) {
+      sent = grid
+      seat.board(grid)
+    }
+  })
 
   /* Right or wrong is only known at the end here: the server keeps the answer to itself */
   let finished = false

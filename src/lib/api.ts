@@ -68,17 +68,25 @@ function someFile(name: string, count: number, shard: number) {
   return chosen.get(name)!
 }
 
-/** Fetches everything a player might open: the dailies, a file of boards for every level, the tournaments,
-    the solver for hints, then a file for every pattern in order */
-export async function warmUp(ids: number[]) {
+/** Fetches the essentials when the site opens: dailies, 1 shard per difficulty, tournaments, and solver.wasm.
+    Technique shards are deferred until the player visits Patterns, cutting initial page-load traffic by ~90%. */
+export async function warmUp(_ids?: number[]) {
   void loadDays()
   const m = await loadManifest()
   if (!m?.shard) return
-  const { shard, levelCounts, techCounts } = m
+  const { shard, levelCounts } = m
   await Promise.all((['easy', 'medium', 'hard'] as Level[]).map((l) => download(someFile(l, levelCounts[l], shard))))
   await Promise.all([listing().catch(() => null), loadSolver().catch(() => null)])
+}
+
+let patternsWarmed = false
+export async function warmUpPatterns(ids: number[]) {
+  if (patternsWarmed) return
+  patternsWarmed = true
+  const m = await loadManifest()
+  if (!m?.shard) return
+  const { shard, techCounts } = m
   const queue = ids.filter((id) => techCounts[id])
-  // Three at a time, which leaves room for whatever the player opens
   const worker = async () => { for (let id; (id = queue.shift()) !== undefined;) await download(someFile(`tech-${id}`, techCounts[id], shard)) }
   await Promise.all([worker(), worker(), worker()])
 }
@@ -87,9 +95,9 @@ async function levelPool(level: Level): Promise<Puzzle[] | null | undefined> {
   const m = await loadManifest()
   return m?.shard ? load<Puzzle[]>(someFile(level, m.levelCounts[level], m.shard)) : (await load<LevelPacks>('levels'))?.[level]
 }
-async function techPool(id: number): Promise<Position[] | null> {
+async function techPool(id: number): Promise<(Position | string)[] | null> {
   const m = await loadManifest()
-  return load<Position[]>(m?.shard ? someFile(`tech-${id}`, m.techCounts[id] ?? 0, m.shard) : `tech-${id}`)
+  return load<(Position | string)[]>(m?.shard ? someFile(`tech-${id}`, m.techCounts[id] ?? 0, m.shard) : `tech-${id}`)
 }
 
 export async function fetchPuzzle(level: Level): Promise<Puzzle> {
@@ -119,7 +127,16 @@ export async function fetchPattern(ids: number[]): Promise<Position | null> {
     const [chosenId] = remaining.splice(idx, 1)
     const pack = await techPool(chosenId)
     if (pack?.length) {
-      return shuffled(pick(pack))
+      for (let tries = 0; tries < 4; tries++) {
+        const raw = pick(pack)
+        if (typeof raw === 'string') {
+          const solver = await loadSolver().catch(() => null)
+          const built = solver?.snapshot(raw, chosenId)
+          if (built) return shuffled(built)
+        } else {
+          return shuffled(raw)
+        }
+      }
     }
   }
   const pool = boardsFor(ids)

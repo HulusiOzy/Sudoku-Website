@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { warmUpPatterns } from '../lib/api'
   import Header from '../lib/Header.svelte'
-  import { groups, type Group } from '../lib/patterns'
+  import { groups, patterns, type Group } from '../lib/patterns'
+  $effect(() => { void warmUpPatterns(patterns.flatMap((p) => p.ids)) })
 </script>
 
 {#snippet table(g: Group)}
